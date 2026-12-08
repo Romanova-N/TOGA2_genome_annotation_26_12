@@ -19,8 +19,8 @@ to a few hundred proteins each; 10 threads. Confidence is low to moderate; the f
 | Step | What runs locally | Estimate |
 |---|---|---|
 | One-time setup (not part of the run) | create conda env; build TOGA2 (if it builds on macOS); download references, BUSCO lineage, OMAmer database | ~1–3 h, mostly download time |
-| 00 mock data | subsetting (+ region matching, if chosen) | 5–30 min |
-| 01 assembly stats + masking check | on mock (the full assembly also takes only minutes) | < 5 min |
+| 00 mock data | region choice, minimap2 of the region vs the whole query, subsetting | **measured: 1.5 min**, peak RAM ~7 GB (minimap2 index of the query) |
+| 01 assembly stats + masking check | mock and full (query + both references) | **measured: < 1 min mock, 3 min full** |
 | 02 FCS-GX | not run locally; code tested on an example report | – |
 | 03 RepeatModeler + RepeatMasker | real run on the mock query | 0.5–3 h |
 | 04 reference preparation | `prepare-input`, 2bit files | 5–15 min |

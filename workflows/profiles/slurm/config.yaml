@@ -1,0 +1,15 @@
+# Snakemake profile for the SLURM server: every rule becomes a SLURM job with the threads, memory (mem_mb) and
+# time limit (runtime, minutes) written in the rule. Not tested yet (server runs wait for the server migration).
+# Set the partition/account of the new server below if the cluster needs them.
+executor: slurm
+jobs: 20
+software-deployment-method: conda
+printshellcmds: true
+rerun-incomplete: true
+show-failed-logs: true
+latency-wait: 60
+default-resources:
+  mem_mb: 4000
+  runtime: 120
+  # slurm_partition: <partition>
+  # slurm_account: <account>

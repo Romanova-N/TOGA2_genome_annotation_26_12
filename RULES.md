@@ -241,4 +241,6 @@ IMPORTANT: I must be able to read, understand and revise all code myself. Simple
   `lastz_chains.yml` are named environments made by `scripts/install_tools.sh`, the others are built by Snakemake).
   Lock files are exported on the server, where results are produced (`*.lock.linux-64.yml`), and are only used to
   recreate environments on Linux. On the Mac, AGAT, OMArk, RepeatModeler and the make_lastz_chains environment use
-  Intel (osx-64) builds via Rosetta: they have no working Apple Silicon build. UCSC tools elsewhere are pinned to 482.
+  Intel (osx-64) builds via Rosetta: they have no working Apple Silicon build. The Snakefile therefore makes all
+  Snakemake-built environments Intel builds on Apple Silicon (CONDA_SUBDIR=osx-64). UCSC tools elsewhere are pinned
+  to 482.

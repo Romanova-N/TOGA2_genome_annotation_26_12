@@ -11,6 +11,26 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-08 — steps 01 and 03 (workflow)
+- Snakemake workflow started: `workflows/Snakefile`, rules 01 and 03, profiles `local` (10 threads, 24 GB) and
+  `slurm` (untested). Targets must come before `--config dataset=...` (it reads all following words).
+- Step 01 on full genomes (3 min): values match NCBI assembly stats (rAllMis1 total, scaffold and contig N50; query
+  scaffold/contig N50). Soft-masked: query 30.6%, C. siamensis T2T 34.9%, alligator 31.6% (report in logs/full).
+- Step 03 environment built by Snakemake as osx-64 (CONDA_SUBDIR set in the Snakefile on Apple Silicon); all
+  RepeatModeler -LTRStruct tools present; programs start under Rosetta. Agent sandbox needed HOME redirected
+  because conda writes `~/.conda/environments.txt`; not needed in a normal terminal.
+- Server: no runs for now (migration planned).
+
+## 2026-12-08 — step 00 (mock data)
+- `scripts/00_make_mock_data.py` written (functions in `src/nb00_mock_data.py`, `src/common.py`, `src/paths.py`)
+  with the owner-approved rules (median-gene-count window; >= 50% aligned at MAPQ >= 20; 500 random genes).
+- First run kept 2,792 query scaffolds (238 Mb) for a 10 Mb region: the query had been aligned to the region,
+  so MAPQ only measured uniqueness within 10 Mb and repeats passed (median identity 20%, region depth ~10).
+  Fixed by aligning the region to the whole query: 42 scaffolds, 10.1 Mb, 99% of the region covered once.
+- Checks: GFF shift verified by translating the region genes (151/151 C. siamensis and 153/154 alligator proteins
+  identical to NCBI; the one difference is an NCBI-corrected genome indel); two runs give identical md5s.
+- Caveat in report: 2 alligator GFF lines keep chromosome coordinates inside `transl_except=` attributes.
+
 ## 2026-12-08 — stage B (downloads)
 - `scripts/download_data.sh` written: NCBI files (curl from the FTP site, md5-checked) into `data/raw/<genome_id>/`,
   BUSCO `sauropsida_odb10` (2024-01-08) and OMAmer `LUCA.h5` (Zenodo 20814376) to the `refs.env` paths.
@@ -21,6 +41,9 @@ Format:
 - Tested in a scratch copy (one comparison genome, BUSCO lineage, 52 MB OMAmer file): survives hang-up, stops at
   once on `kill`, resumes a partial file, skips finished files. `data/raw/` of the project not touched.
 - Decided (owner): OMAmer database `LUCA.h5` (OMArk's default), not `Metazoa.h5`.
+- Download run on the Mac OK (`logs/download_data_2026-12-08_1544_report.md`), ~1 h, no warnings. Checked:
+  accessions, assembly names/levels (assembly reports) and annotation releases (GFF headers) match
+  `metadata/genomes.tsv`. md5s copied to `data/README.md`.
 
 ## 2026-12-08 — stage A (software)
 - install_tools.sh run 6: OK. Stage A done on the Mac (TOGA2 test + make_lastz_chains test pass).

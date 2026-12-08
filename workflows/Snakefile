@@ -1,0 +1,50 @@
+# Main workflow (steps 01-08). Run from the project folder, in the croc_toga2 environment:
+#   Mac, mock data:     snakemake -s workflows/Snakefile --profile workflows/profiles/local <target> --config dataset=mock
+#   Server, full data:  snakemake -s workflows/Snakefile --profile workflows/profiles/slurm <target> --config dataset=full
+# Targets: step01, step03 (later steps follow). --config must come last. Add -n for a dry run.
+# Outputs: data/interim/<dataset>/NN_*, results/tables/<dataset>/NN_*, logs/<dataset>/NN_*
+
+import os
+import platform
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(workflow.basedir).parent))
+
+from src.common import genomes_with_role, raw_file, read_genome_sheet
+from src.paths import PROJECT_DIR, read_refs
+
+workdir: str(PROJECT_DIR)
+configfile: str(PROJECT_DIR / "config" / "params.yaml")
+
+DATASET = config.get("dataset", "mock")
+if DATASET not in ("mock", "full"):
+    raise ValueError(f"dataset must be mock or full, not {DATASET}")
+OUT = f"data/interim/{DATASET}"
+TABLES = f"results/tables/{DATASET}"
+LOGS = f"logs/{DATASET}"
+
+# Apple Silicon Macs: RepeatModeler, OMArk and AGAT exist only as Intel (osx-64) builds, so the environments
+# Snakemake builds here are all Intel ones (they run via Rosetta). Linux is not affected.
+if platform.system() == "Darwin" and platform.machine() == "arm64":
+    os.environ["CONDA_SUBDIR"] = "osx-64"
+
+GENOME_SHEET = read_genome_sheet()
+QUERY = genomes_with_role(GENOME_SHEET, "query")[0]
+REFERENCES = [
+    genomes_with_role(GENOME_SHEET, "reference_S1_S2")[0],
+    genomes_with_role(GENOME_SHEET, "reference_S2")[0],
+]
+
+
+def genome_fasta(genome_id):
+    """Genome FASTA of the query or a reference: the mock subset, or the full assembly (plain or .gz)."""
+    if DATASET == "mock":
+        return f"data/interim/00_mock/00_{genome_id}_genome.fa"
+    if genome_id == QUERY:
+        return str(read_refs(["CRHOM_GENOME_FA"])["CRHOM_GENOME_FA"])
+    return str(raw_file(genome_id, "_genomic.fna.gz"))
+
+
+include: "rules/01_assembly_stats.smk"
+include: "rules/03_repeat_masking.smk"

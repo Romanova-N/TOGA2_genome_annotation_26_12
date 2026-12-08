@@ -31,7 +31,15 @@ Reference files are read from `~/refs.env` (one per machine). The variables this
 
 Steps 00–09 are listed in `HANDOFF.md`. Heavy steps run through the Snakemake workflow in `workflows/` on the
 server (SLURM, conda); the summary step is a notebook in `notebooks/`.
-On a laptop, `data/` holds only a small mock subset, and the workflow is only dry-run there.
+On the Mac, the workflow runs on the small mock dataset (all tools except FCS-GX).
+
+```bash
+mamba activate croc_toga2
+# step 00: mock dataset in data/interim/00_mock/ (~2 min, ~7 GB RAM; needs CRHOM_GENOME_FA in ~/refs.env)
+python scripts/00_make_mock_data.py
+# workflow steps (targets step01, step03, ...); add -n for a dry run; --config must come last
+snakemake -s workflows/Snakefile --profile workflows/profiles/local step01 --config dataset=mock
+```
 
 ## Layout
 
