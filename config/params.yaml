@@ -20,14 +20,10 @@ mock:
   second_reference_flank_mb: 0.5    # added on both sides of that stretch
   comparison_genes_per_annotation: 500  # random protein-coding genes per comparison annotation (seed above)
 
-# Step 01: masking check
-masking:
-  rerun_if_lowercase_below: TBD # decided after reading the step 01 report
-
 # Step 03: repeat masking: RepeatModeler 2 de novo library -> RepeatMasker soft-masking (-xsmall) with that library
 repeat_masking:
   genomes_mock: [crhom_ASM3850303v1]  # test run on the mock query
-  genomes_full: TBD             # which genomes are re-masked on the full data: decided after the step 01 report
+  genomes_full: []              # none: existing soft-masking kept for all three genomes (owner, 2026-12-08, after the step 01 report)
   ltr_structural_search: true   # RepeatModeler -LTRStruct (finds LTR retrotransposons better; recommended in its docs)
 
 # Step 05: make_lastz_chains v2.0.9 (defaults of the tool unless changed here)

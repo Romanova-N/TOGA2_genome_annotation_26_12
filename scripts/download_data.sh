@@ -8,13 +8,14 @@
 # If it is interrupted anyway, run it again: finished files are skipped and partial files are resumed.
 #
 # What it downloads:
-#   1. NCBI RefSeq files of every genome in metadata/genomes.tsv except the query (already on the machine:
-#      CRHOM_GENOME_FA in ~/refs.env). References: genome + GFF + proteins; comparison genomes: GFF + proteins.
+#   1. NCBI files of every genome in metadata/genomes.tsv. References: genome + GFF + proteins; comparison
+#      genomes: GFF + proteins. Query: its assembly, only if the file CRHOM_GENOME_FA (~/refs.env) does not exist
+#      yet; it is then also unpacked to that path (the query lives outside the project, used by many projects).
 #      -> data/raw/<genome_id>/, file names as on the NCBI FTP site, checked against NCBI's md5checksums.txt
 #   2. BUSCO lineage from config/params.yaml (sauropsida_odb10) -> $BUSCO_DOWNLOADS_DIR/lineages/
 #   3. OMAmer database for OMArk -> $OMAMER_DB (file name decides which database, e.g. LUCA.h5)
 # Every file is checked against the md5 published by its source and then made read-only.
-# Needs in ~/refs.env: BUSCO_DOWNLOADS_DIR, OMAMER_DB (see config/refs.example.env).
+# Needs in ~/refs.env: CRHOM_GENOME_FA, BUSCO_DOWNLOADS_DIR, OMAMER_DB (see config/refs.example.env).
 # Not a numbered analysis step: it fetches inputs and produces no results.
 
 set -euo pipefail
@@ -209,6 +210,8 @@ step "read ~/refs.env"
 source "$HOME/refs.env"
 : "${BUSCO_DOWNLOADS_DIR:?BUSCO_DOWNLOADS_DIR is not set in ~/refs.env}"
 : "${OMAMER_DB:?OMAMER_DB is not set in ~/refs.env}"
+: "${CRHOM_GENOME_FA:?CRHOM_GENOME_FA is not set in ~/refs.env}"
+echo "CRHOM_GENOME_FA=$CRHOM_GENOME_FA"
 echo "BUSCO_DOWNLOADS_DIR=$BUSCO_DOWNLOADS_DIR"
 echo "OMAMER_DB=$OMAMER_DB"
 mkdir -p "$project_dir/data/raw" "$BUSCO_DOWNLOADS_DIR/lineages" "$(dirname "$OMAMER_DB")"
@@ -219,14 +222,20 @@ df -h "$project_dir/data/raw" "$BUSCO_DOWNLOADS_DIR" "$(dirname "$OMAMER_DB")"
 step "NCBI genomes"
 # Columns of metadata/genomes.tsv: 1 genome_id, 3 role, 4 assembly_accession
 while IFS="$(printf '\t')" read -r genome_id role accession; do
-    # The query assembly is already on the machine (CRHOM_GENOME_FA)
     case "$role" in
-        *reference*) wanted="_genomic.fna.gz _genomic.gff.gz _protein.faa.gz" ;;
-        *comparison*) wanted="_genomic.gff.gz _protein.faa.gz" ;;
+        *reference*) wanted="_genomic.fna.gz _genomic.gff.gz _protein.faa.gz annotation_hashes.txt" ;;
+        *comparison*) wanted="_genomic.gff.gz _protein.faa.gz annotation_hashes.txt" ;;
+        query)
+            if [ -f "$CRHOM_GENOME_FA" ]; then
+                echo "query assembly exists, skipped: $CRHOM_GENOME_FA"
+                continue
+            fi
+            wanted="_genomic.fna.gz"
+            ;;
         *) echo "skipped $genome_id (role: $role)"; continue ;;
     esac
-    # Small description files: assembly sequence report, contiguity statistics, annotation release
-    wanted="$wanted _assembly_report.txt _assembly_stats.txt annotation_hashes.txt"
+    # Small description files: assembly sequence report, contiguity statistics (+ annotation release, see above)
+    wanted="$wanted _assembly_report.txt _assembly_stats.txt"
 
     echo
     echo "--- $genome_id ($accession, role: $role)"
@@ -252,6 +261,14 @@ while IFS="$(printf '\t')" read -r genome_id role accession; do
         fi
         download_checked "$genome_id" "$folder_url/$file_name" "$out_dir/$file_name" "$expected_md5"
     done
+
+    # The query assembly is used unpacked from CRHOM_GENOME_FA (the .gz stays in data/raw as received)
+    if [ "$role" = "query" ]; then
+        mkdir -p "$(dirname "$CRHOM_GENOME_FA")"
+        gzip -dc "$out_dir/$(basename "$folder_url")_genomic.fna.gz" > "$CRHOM_GENOME_FA.part"
+        mv "$CRHOM_GENOME_FA.part" "$CRHOM_GENOME_FA"
+        echo "unpacked query assembly: $CRHOM_GENOME_FA (md5 $(md5_of "$CRHOM_GENOME_FA"))"
+    fi
 done < <(awk -F'\t' 'NR > 1 {print $1 "\t" $3 "\t" $4}' "$project_dir/metadata/genomes.tsv")
 
 # ---------------------------------------------------------------------------------------------------------------

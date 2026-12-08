@@ -11,7 +11,15 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-08 — server preparation
+- Decided (owner): all RefSeq isoforms as TOGA2 input; SpliceAI is used; heavy full-data steps (FCS-GX,
+  RepeatModeler/Masker, SpliceAI) must ask for explicit confirmation before starting; FCS-GX developed as far
+  as possible locally, otherwise prepared for the full data.
+- `download_data.sh` now also fetches the query assembly if CRHOM_GENOME_FA is missing (tested with E. coli in a
+  scratch copy); NCBI's file unpacks to the same md5 as the Mac copy (6c67f0f4...).
+
 ## 2026-12-08 — steps 01 and 03 (workflow)
+- Decided (owner): no re-masking; existing soft-masking kept for all three genomes; step 03 not run on full data.
 - Snakemake workflow started: `workflows/Snakefile`, rules 01 and 03, profiles `local` (10 threads, 24 GB) and
   `slurm` (untested). Targets must come before `--config dataset=...` (it reads all following words).
 - Step 01 on full genomes (3 min): values match NCBI assembly stats (rAllMis1 total, scaffold and contig N50; query

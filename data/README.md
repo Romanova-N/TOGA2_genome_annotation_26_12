@@ -11,7 +11,8 @@ Data files are not in git. This file records where every dataset comes from, so 
 `scripts/download_data.sh` fills `raw/<genome_id>/` with the NCBI files of the two references (genome, GFF,
 proteins) and the comparison annotations (GFF, proteins), on both machines, file names as on NCBI, read-only.
 The query assembly is used by many projects and stays in the machine's reference folder (`CRHOM_GENOME_FA` in
-`refs.env`); the BUSCO lineage and the OMAmer database go to the folders set in `refs.env`.
+`refs.env`); if that file is missing (new machine), the script downloads it to `raw/crhom_ASM3850303v1/` and unpacks
+it to that path. NCBI's current file unpacks to the same md5 as the Mac copy (checked 2026-12-08); the BUSCO lineage and the OMAmer database go to the folders set in `refs.env`.
 Its file table with md5s: `logs/download_data_files.tsv`.
 
 ## Dataset registry

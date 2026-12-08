@@ -19,13 +19,12 @@ annotation releases match `metadata/genomes.tsv`. Not yet run on the server. Sta
 data in `data/interim/00_mock/` (see `data/README.md`); deterministic. Stage D started: Snakemake workflow
 (`workflows/Snakefile`, profiles `local` and `slurm`) with steps 01 and 03. Step 01 ran on mock and on the full
 genomes on the Mac (`logs/full/01_assembly_stats_*_report.md`). Step 03 tested up to a dry run and the environment
-(RepeatModeler 2.0.9 / RepeatMasker 4.2.4, Intel build, starts under Rosetta); mock run started overnight by the
-owner. Server: no runs for now (server migration planned; data could be lost).
+(RepeatModeler 2.0.9 / RepeatMasker 4.2.4, Intel build, starts under Rosetta); not run (no re-masking decided). Server: no runs for now (server migration planned; data could be lost).
 
 ## Next step
 
-Check the overnight mock run of step 03 (`logs/mock/03_*`, `results/tables/mock/03_repeat_masking_summary.tsv`).
-Owner decides from the step 01 full-data report whether and which genomes are re-masked (`genomes_full`).
+Owner: set up the server (clone, `install_tools.sh`, `download_data.sh`). Agent: steps 04–08 on the mock data, plus
+the confirmation gate for heavy steps and step 02 (FCS-GX, prepared for the server).
 Then step 04 (reference preparation), tested on mock data.
 On the server, `scripts/install_tools.sh` and `scripts/download_data.sh` can be run any time. The server install (`scripts/install_tools.sh` on Linux) can be done any time.
 Local mock run estimate and server resource recommendations: `docs/resources.md` (to be updated with measured times).
@@ -39,7 +38,7 @@ Mock runs locally (all tools that install on macOS; FCS-GX only on the server), 
 | 00 | `scripts/00_make_mock_data.py` | done (Mac) | 2026-12-08 (full inputs) | 10 Mb C. siamensis region, 42 query scaffolds (10.1 Mb), 10.4 Mb alligator region, 500-gene comparison samples |
 | 01 | `workflows/rules/01_assembly_stats.smk` | done (Mac: mock + full) | 2026-12-08 | contiguity, GC, % lowercase overall/per sequence; query + both references; values match NCBI assembly stats |
 | 02 | `workflows/` rule `02_fcs_gx` | planned | – | report only; cleaning after owner review |
-| 03 | `workflows/rules/03_repeat_masking.smk` | mock run overnight (Mac) | – | RepeatModeler 2 (-LTRStruct, seeded) → RepeatMasker -xsmall with that library; full data: genomes TBD |
+| 03 | `workflows/rules/03_repeat_masking.smk` | skipped on full data (decision) | – | code kept (RepeatModeler -LTRStruct → RepeatMasker -xsmall); mock test optional |
 | 04 | `workflows/` rule `04_prepare_references` | planned | – | `toga2.py prepare-input`, 2bit (inputs from `scripts/download_data.sh`) |
 | 05 | `workflows/` rule `05_lastz_chains` | planned | – | `make_lastz_chains` v2.0.9, query vs each reference |
 | 06 | `workflows/` rule `06_toga2` | planned | – | C. siamensis run = setting S1; A. mississippiensis run = intermediate for S2 only, not reported |
@@ -63,7 +62,10 @@ Mock runs locally (all tools that install on macOS; FCS-GX only on the server), 
 | 2026-12-08 | 00 | The region is aligned TO the query assembly, not the query to the region | the other direction kept 2,792 scaffolds (238 Mb): MAPQ only measures uniqueness within the target, so query repeats looked unique in a 10 Mb target; reversed: 42 scaffolds, 99% of the region covered |
 | 2026-12-08 | all | Snakemake builds the per-step tool environments itself (`.snakemake/conda/`); on Apple Silicon the Snakefile sets CONDA_SUBDIR=osx-64, so all of them are Intel builds there | RepeatModeler, OMArk, AGAT have no Apple Silicon build; one setting instead of hand-made environments |
 | 2026-12-08 | 03 | RepeatModeler with -LTRStruct and -srand = params seed; RepeatMasker -xsmall with the de novo library only (adding Dfam families: open) | owner agreed to the plan; seed for reproducibility |
-| 2026-12-08 | all | No server runs until after the server migration | owner: data on the server could be lost |
+| 2026-12-08 | 01/03 | No re-masking: the existing soft-masking of the query (30.6%) and both references (34.9%, 31.6%) is kept; step 03 is not run on the full data (`genomes_full: []`), its code stays | owner, from the step 01 full-data report |
+| 2026-12-08 | 04/06 | All RefSeq protein-coding isoforms are TOGA2 input (gene mapping from the GFF); SpliceAI predictions for the query are used | owner |
+| 2026-12-08 | all | Heavy full-data steps (FCS-GX, RepeatModeler/Masker, SpliceAI) start only after an explicit confirmation | owner |
+| 2026-12-08 | all | No analysis runs on the server until after the server migration; installing tools and downloading data there is fine | owner: data on the server could be lost; everything is recreated from git + scripts |
 | 2026-12-08 | 02 | FCS-GX runs on the server node with 512 GiB RAM / 48 cores (mock and full) | FCS-GX docs; owner confirmed the node exists |
 | 2026-12-08 | all | Pinned: TOGA2 v2.0.12 (tag, 2026-12-03), make_lastz_chains v2.0.9, BUSCO 6.1.0, OMArk 0.5.0 + OMAmer 2.1, RepeatModeler 2.0.9, RepeatMasker 4.2.4, AGAT 1.7.0, FCS-GX 0.5.5 | latest releases that solve together; OMAmer 2.2 conflicts with OMArk 0.5.0 |
 | 2026-12-08 | 02 | FCS-GX only (FCS-adaptor is container-only); hits reviewed by owner before removal | no containers on server |
@@ -94,16 +96,8 @@ Undecided points. Agents flag these; they don't resolve them.
   source) is untested on macOS.
 - How does TOGA2 handle genes split across scaffolds (query contig N50 99 kb)? No `--fragmented_genome`-like option
   was found in the docs; check `toga2.py run --help` / wiki or ask the authors.
-- Reference annotation input: all RefSeq protein-coding isoforms or a reduced set (e.g. one per gene)?
-  Affects runtime and the isoform file.
-- Masking of the references: the make_lastz_chains README says NCBI masking is "NOT sufficient" and recommends
-  RepeatModeler 2 for reference AND query genomes. Re-masking both references adds ~2–5 server days each.
-  Options: re-mask all three genomes; re-mask only the query; keep NCBI masking and watch LASTZ run times.
 - TOGA2 companion data: TOGA2 can use precomputed intron classes / SpliceAI tracks for genomes in its companion
   dataset (hgdownload.soe.ucsc.edu); check whether rAllMis1 or Csi_T2T_1.0 are included before computing them.
-- SpliceAI input for TOGA2 (`--spliceai_dir` or `--no_spliceai`).
-- Masking: keep the existing lowercase or re-mask (step 01 full-data report is ready, 2026-12-08); if re-masking,
-  which genomes (`repeat_masking.genomes_full`) and whether RepeatMasker also uses Dfam curated families.
 - Where do full-data runs happen given the server migration (RepeatModeler on the full query: 2–5 server days;
   on the Mac with 10 threads probably 1–2 weeks, estimate)?
 - FCS-GX hits: which actions to apply (after the step 02 report).
