@@ -1,0 +1,36 @@
+# Analysis parameters. Every value here is read by the code; nothing is hard-coded.
+# TBD = not decided yet (see HANDOFF.md, open questions). Do not fill TBD values without the project owner.
+
+seed: 42
+
+# Compute budget (see docs/resources.md). Local: leaves 8 cores and 24 GB for other work.
+resources:
+  local:
+    threads: 10
+    mem_mb: 24000
+
+# Step 00: mock dataset
+mock:
+  reference_region_size_mb: 10  # C. siamensis region; query scaffolds and alligator region are matched to it
+  reference_region: TBD         # which chromosome/coordinates
+  min_query_alignment_coverage: TBD  # minimap2 cut-off for selecting query scaffolds
+
+# Step 01: masking check
+masking:
+  rerun_if_lowercase_below: TBD # decided after reading the step 01 report
+
+# Step 05: make_lastz_chains v2.0.9 (defaults of the tool unless changed here)
+chains: {}
+
+# Step 06: TOGA2
+toga2:
+  min_chain_score: 15000        # TOGA2 default (-mcs)
+  min_orthologous_chain_score: 15000  # TOGA2 default (-minscore)
+
+# Step 08: annotation QC
+busco:
+  lineage: sauropsida_odb10     # same lineage NCBI reports, for comparability
+  mode_annotations: proteins
+  mode_assembly: genome
+proteome:
+  isoform_rule: longest         # one protein per gene, same rule for every annotation
