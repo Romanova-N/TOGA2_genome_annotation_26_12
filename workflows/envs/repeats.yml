@@ -1,0 +1,7 @@
+# RepeatModeler + RepeatMasker (step 03; also used if references are re-masked)
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - repeatmodeler=2.0.9
+  - repeatmasker=4.2.4

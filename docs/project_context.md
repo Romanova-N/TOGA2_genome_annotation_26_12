@@ -32,11 +32,12 @@ and compare the quality of both annotations with each other and with existing cr
   that installs on macOS; FCS-GX (Linux-only) is tested on the server only. Budget: 10 threads, 24 GB RAM.
 - **Server (Linux, SLURM, conda only, no containers):** the user pulls the code from git and runs it,
   first on the mock data, then on the full data. No AI agent runs on the server.
-- **Conda environment:** the project has its own environment, created locally from the hand-written
-  `environment.yml`; the same file is copied (via git) to the server to create a new environment there.
-  Only tools with builds for both macOS arm64 and Linux go into it; Linux-only tools (e.g. `ncbi-fcs-gx`) go into
-  a separate server-only file. `mamba env export` output is platform-specific and is never used to create an
-  environment on the other machine (see `RULES.md` section 16).
+- **Conda environments:** all made from hand-written files in git, identically on the Mac and the server.
+  Main project environment `croc_toga2` (`environment.yml`); named tool environments `croc_toga2_tool` and
+  `croc_lastz_chains`, created with the tools themselves by `scripts/install_tools.sh`; per-step environments in
+  `workflows/envs/` (BUSCO, OMArk, RepeatModeler/Masker, AGAT, FCS-GX) built by Snakemake. FCS-GX has no macOS
+  build, so its environment is only ever built on the server. `mamba env export` output is platform-specific and
+  is never used to create an environment on the other machine (see `RULES.md` section 16).
 - **Resources:** local runtime estimates (from–to per step) and recommended server CPUs/RAM per tool are in
   `docs/resources.md`; update the estimates with measured times after each local mock run.
 

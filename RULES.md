@@ -236,6 +236,9 @@ IMPORTANT: I must be able to read, understand and revise all code myself. Simple
   Snakemake rules run on the server, not notebooks. Only the summary step (09) is a notebook.
 - Section 8: comparisons of annotation quality are descriptive (one annotation per genome, no replicates);
   no statistical tests are planned.
-- Section 9 (environments): the environment is created from the hand-written `environment.yml` on both machines.
-  The lock file is exported on the server, where results are produced (`environment.lock.linux-64.yml`), and is
-  only used to recreate the environment on Linux. Linux-only tools are listed in `environment.server.yml`.
+- Section 9 (environments): environments are created from hand-written files on both machines:
+  `environment.yml` (main, `croc_toga2`) and `workflows/envs/*.yml` (one per tool; `toga2.yml` and
+  `lastz_chains.yml` are named environments made by `scripts/install_tools.sh`, the others are built by Snakemake).
+  Lock files are exported on the server, where results are produced (`*.lock.linux-64.yml`), and are only used to
+  recreate environments on Linux. On the Mac, AGAT, OMArk, RepeatModeler and the make_lastz_chains environment use
+  Intel (osx-64) builds via Rosetta: they have no working Apple Silicon build. UCSC tools elsewhere are pinned to 482.

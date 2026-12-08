@@ -10,10 +10,16 @@ See `HANDOFF.md` for the current state and next step.
 ## Setup
 
 ```bash
-mamba env create -f environment.yml
-mamba activate <env-name>
-python -m ipykernel install --user --name <env-name> --display-name "Python (<env-name>)"
-R -e 'IRkernel::installspec(name = "<env-name>-r", displayname = "R (<env-name>)")'
+# 1. add TOGA2_DIR and MAKE_LASTZ_CHAINS_DIR to ~/refs.env (see config/refs.example.env)
+# 2. environments + TOGA2 + make_lastz_chains, with their test runs (writes logs/install_tools_*):
+bash scripts/install_tools.sh
+# 3. input data: reference genomes, comparison annotations, BUSCO lineage, OMAmer database (~13 GB).
+#    Needs BUSCO_DOWNLOADS_DIR and OMAMER_DB in ~/refs.env. Runs in the background and survives closing the
+#    terminal / SSH session; rerun to resume after an interruption (writes logs/download_data_*):
+bash scripts/download_data.sh
+# 4. once per copy of the repository:
+mamba activate croc_toga2
+python -m ipykernel install --user --name croc_toga2 --display-name "Python (croc_toga2)"
 nbstripout --install
 pre-commit install
 ```

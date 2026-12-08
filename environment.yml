@@ -1,0 +1,37 @@
+# Main project environment: same file on the Mac (osx-arm64) and the server (linux-64).
+#   mamba env create -f environment.yml
+# Heavy tools have their own small environments in workflows/envs/ (built by Snakemake with --use-conda),
+# because putting them all here causes version conflicts. TOGA2 has its own environment (workflows/envs/toga2.yml).
+name: croc_toga2
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12
+  # workflow
+  - snakemake=9                             # runs all steps (RULES.md section 12)
+  - snakemake-executor-plugin-slurm         # lets Snakemake submit jobs to SLURM on the server
+  # data handling and plots
+  - pandas
+  - numpy
+  - matplotlib
+  - seaborn
+  - pyyaml                                  # reads config/params.yaml
+  # notebooks (step 09) and repository hygiene
+  - jupyterlab
+  - ipykernel
+  - nbconvert                               # HTML export of notebooks (RULES.md section 10)
+  - session-info                            # package versions at the end of notebooks
+  - pre-commit                              # git hooks (.pre-commit-config.yaml)
+  - nbstripout                              # strips notebook outputs on commit
+  # light bioinformatics tools
+  - ncbi-datasets-cli                       # downloads genomes, annotations and proteins from NCBI
+  - seqkit                                  # FASTA statistics, subsetting
+  - samtools                                # FASTA index (faidx)
+  - minimap2                                # matches query scaffolds to the reference region (step 00)
+  - gffread                                 # GFF subsetting, protein extraction
+  - bedtools                                # region overlaps
+  # UCSC tools pinned to 482: the osx-arm64 builds of 502 link to Homebrew libraries and do not start (2026-12-08)
+  - ucsc-fatotwobit=482                         # FASTA -> 2bit (TOGA2, chains)
+  - ucsc-twobitinfo=482                         # sequence sizes from 2bit
+  - ucsc-twobittofa=482                         # 2bit -> FASTA

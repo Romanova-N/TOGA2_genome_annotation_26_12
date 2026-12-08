@@ -32,7 +32,7 @@ to a few hundred proteins each; 10 threads. Confidence is low to moderate; the f
 | **Total run** | without step 03 / with step 03 | **~1.5–5 h / ~2–8.5 h** |
 
 Main uncertainties: RepeatModeler on a small genome, whether TOGA2 builds and runs on macOS at all, and how much
-RAM the OMAmer database needs (not stated in its docs; it may not fit the 24 GB budget).
+RAM the OMAmer database needs (not stated in its docs; `LUCA.h5` is 9.9 GB on disk, so it should fit the 24 GB budget).
 
 ## Server: recommended resources per tool
 
@@ -45,7 +45,7 @@ RAM the OMAmer database needs (not stated in its docs; it may not fit the 24 GB 
 | 06 TOGA2 (per reference) | 32 on one node (local Nextflow executor) | 64–128 GB (estimate) | not stated; extrapolated from mock | Docs give no numbers; CESAR2 memory grows with gene size. |
 | 08 BUSCO, protein mode | 16 | 16 GB (estimate) | < 1 h per proteome (estimate) | Docs: `-c` threads, default 1. |
 | 08 BUSCO, genome mode (miniprot) | 32 | 64 GB (estimate) | several hours (estimate) | Docs: miniprot is the default eukaryote predictor since v5.7.0. |
-| 08 OMArk / OMAmer | 16 (`omamer search -t 16`) | not stated; check the LUCA.h5 size | < 30 min per proteome | Docs: omamer search "<15 min" and OMArk "<10 min" for the human proteome. |
+| 08 OMArk / OMAmer | 16 (`omamer search -t 16`) | not stated; LUCA.h5 is 9.9 GB, request ≥ 16 GB | < 30 min per proteome | Docs: omamer search "<15 min" and OMArk "<10 min" for the human proteome. |
 
 Sources: [FCS-GX quickstart](https://github.com/ncbi/fcs/wiki/FCS-GX-quickstart),
 [FCS-GX troubleshooting](https://github.com/ncbi/fcs/wiki/FCS-GX-troubleshooting),
