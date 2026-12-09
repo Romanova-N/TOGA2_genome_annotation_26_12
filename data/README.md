@@ -31,6 +31,7 @@ should give the same md5s.
 | FCS-GX database | NCBI FCS (`gxdb`, ~470 GB) | TBD | server only | TBD | public; check if already on the server |
 | BUSCO lineage `sauropsida_odb10` | busco-data.ezlab.org | 2024-01-08; downloaded 2026-12-08 | `$BUSCO_DOWNLOADS_DIR/lineages/` (archive in `archives/`), both machines | archive 9cc70aa59593e937612bef7c27d1edaf | public; 389 MB archive |
 | OMAmer database for OMArk (`LUCA.h5`) | Zenodo record 20814376 (OMA May 2026 release, published 2026-06-23) | downloaded 2026-12-08 | `$OMAMER_DB`, both machines | 87a322a0a6381a8de0b539d62e277054 | public; 9.9 GB |
+| NCBI taxonomy dump for OMArk (ete3) | NCBI FTP `pub/taxonomy/taxdump.tar.gz` (always the current version) | mock run on the Mac: downloaded 2026-12-09 | `data/interim/<dataset>/08_omark/download/`; ete3 builds `~/.etetoolkit/taxa.sqlite` from it | 2026-12-09 copy: 565b7b065b2c4b6d916e17da071eb98a (checked against NCBI's `.md5`) | public; ~80 MB; downloaded by workflow rule `omark_taxonomy`, so the server copy will be a newer date |
 | Dfam / RepeatMasker libraries (only if step 03 runs) | Dfam | TBD | server only | TBD | public |
 
 Make a checksum with `md5sum file > file.md5` (Linux) or `md5 file` (macOS).

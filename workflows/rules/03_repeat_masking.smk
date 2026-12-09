@@ -64,6 +64,7 @@ rule repeatmodeler:
         folder=f"{OUT}/03_{{genome}}_repeatmodeler",
         ltr="-LTRStruct" if config["repeat_masking"]["ltr_structural_search"] else "",
         seed=config["seed"],
+        guard=heavy_guard("repeatmodeler"),
     threads: 32
     resources:
         mem_mb=8000 if DATASET == "mock" else 96000,
@@ -72,7 +73,7 @@ rule repeatmodeler:
         "../envs/repeats.yml"
     shell:
         # RepeatModeler writes its working folders into the current folder, hence the cd
-        "(cd {params.folder} && RepeatModeler -database {wildcards.genome} -threads {threads} {params.ltr}"
+        "{params.guard}(cd {params.folder} && RepeatModeler -database {wildcards.genome} -threads {threads} {params.ltr}"
         " -srand {params.seed}) > {log} 2>&1"
 
 
@@ -90,6 +91,7 @@ rule repeatmasker:
         folder=f"{OUT}/03_{{genome}}_repeatmasker",
         # -pa = number of parallel search jobs; each RMBlast job uses 4 threads (RepeatMasker help)
         parallel_jobs=lambda wildcards, threads: max(1, threads // 4),
+        guard=heavy_guard("repeatmasker"),
     threads: 32
     resources:
         mem_mb=8000 if DATASET == "mock" else 32000,
@@ -98,6 +100,7 @@ rule repeatmasker:
         "../envs/repeats.yml"
     shell:
         """
+        {params.guard}
         RepeatMasker -lib {input.library} -xsmall -pa {params.parallel_jobs} -dir {params.folder} {input.genome} \
             > {log} 2>&1
         name=$(basename {input.genome})

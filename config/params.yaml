@@ -20,19 +20,47 @@ mock:
   second_reference_flank_mb: 0.5    # added on both sides of that stretch
   comparison_genes_per_annotation: 500  # random protein-coding genes per comparison annotation (seed above)
 
+# Step 02: FCS-GX contamination screen of the query (server only; report only, owner reviews before any cleaning)
+fcs_gx:
+  tax_id: 184239                # Crocodylus rhombifer, NCBI Taxonomy (from the GCA_038503035.1 assembly report)
+  database_name: all            # database files <FCS_GX_DB_DIR>/all.gxi, all.gxs, ... (FCS-GX default name)
+
 # Step 03: repeat masking: RepeatModeler 2 de novo library -> RepeatMasker soft-masking (-xsmall) with that library
 repeat_masking:
   genomes_mock: [crhom_ASM3850303v1]  # test run on the mock query
   genomes_full: []              # none: existing soft-masking kept for all three genomes (owner, 2026-12-08, after the step 01 report)
   ltr_structural_search: true   # RepeatModeler -LTRStruct (finds LTR retrotransposons better; recommended in its docs)
 
-# Step 05: make_lastz_chains v2.0.9 (defaults of the tool unless changed here)
-chains: {}
+# Step 05: make_lastz_chains v2.0.9 (alignment/chaining parameters: the tool's defaults)
+chains:
+  executor: auto                # Nextflow executor for its jobs: auto = local on macOS, slurm on Linux; or local/slurm
+  cluster_queue: ""             # SLURM partition for its jobs (server); empty = cluster default
+  chaining_memory_gb: 16        # memory for the chaining step (tool option --chaining_memory)
 
-# Step 06: TOGA2
+# Steps 04, 06, 07: TOGA2 (all RefSeq isoforms are input; owner 2026-12-08)
 toga2:
+  relative_length_threshold: 0.8  # prepare-input default: isoforms with CDS < 0.8 x the gene's longest are dropped
   min_chain_score: 15000        # TOGA2 default (-mcs)
   min_orthologous_chain_score: 15000  # TOGA2 default (-minscore)
+  executor: auto                # Nextflow executor for TOGA2's parallel steps: auto = local on macOS, slurm on Linux
+  cluster_queue: batch          # SLURM partition for those jobs (server; TOGA2 default 'batch': set the real one)
+  memory_bins: "3,5,7,10,15"    # TOGA2 default: CESAR job memory classes, GB
+  jobs_per_bin: "500,20,20,10,5"  # TOGA2 default
+  cesar_memory_limit_gb: 15     # TOGA2 default: projections needing more are skipped
+  max_parallel_time_h: 24       # TOGA2 default: time limit per parallel job (SLURM)
+
+# Step 06: SpliceAI splice-site predictions for the query (toga2.py spliceai; tool defaults except job settings)
+spliceai:
+  jobs_mock: 8                  # parallel chunks (tool default 500 is for full genomes)
+  jobs_full: 500                # tool default
+  memory_limit_gb_mock: 12      # per job; on the Mac Nextflow then runs at most 4 at once (48 GB / 12) = 8 threads
+  memory_limit_gb_full: 24      # tool default
+  tensorflow_threads: 2         # CPU threads per SpliceAI job
+
+# Step 07: TOGA2 integrate (setting S2). Tie priority: C. siamensis run first, then alligator (agent's proposal,
+# not yet confirmed by the owner; TOGA2 otherwise uses the order of the runs)
+integrate:
+  accepted_statuses: "FI,I,PI,UL"  # tool default: preferred loss classes for building query genes
 
 # Step 08: annotation QC
 busco:

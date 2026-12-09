@@ -11,6 +11,43 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-09 — decision: containers
+- Owner decided to move to containers (server has Apptainer; e.g. make_lastz_chains v3 ships images). Rebuild of
+  environments/rules planned for a later session. To check first: which official images exist, and whether
+  make_lastz_chains v3 has the soft-masking bug patched in v2.0.9.
+
+## 2026-12-09 — steps 04–08 on the mock data, step 02 and server readiness
+- make_lastz_chains v2.0.9 runs LASTZ **without soft-masking**: its new py2bit partition step opens .2bit files
+  without masking (v2.0.8 passed the .2bit to LASTZ, which keeps it). Found from the mock run: 26x repeat-hit
+  coverage, partition FASTA 0% lowercase vs 28% in our 2bit. Patched (`py2bit.open(..., True)`, 2 lines) in
+  `scripts/install_tools.sh`; verified the patched code returns 26.9% lowercase. Owner to confirm (alternative:
+  v2.0.8 unpatched).
+- Mock chains after the patch: 6,497 (C. siamensis) / 7,012 (alligator) chains; ~9 h on the Mac, almost all in
+  the fill step (1,000 jobs x 16 GB request = 3 at a time per reference).
+- SpliceAI (toga2.py spliceai) on the mock query: 6.8 min, 4 bigWig tracks.
+- TOGA2 run, first attempt: CESAR failed in every alignment job because the profile folder was a relative path
+  (CESAR reads it relative to its own install folder). Rule now passes absolute paths.
+- TOGA2 run, second attempt (alligator): 2 of 150 CESAR batches crashed (SIGTRAP, exit 133). Cause: CESAR writes
+  `<cesar dir>/extra/tables/<clade>/<profile path>` into a 256-byte buffer even for absolute paths; our longest
+  profile path (177 characters) made it 258. Same input works from a shorter path. On Linux this overflow may not
+  stop the program but corrupt memory silently. Patched (buffer 1024, bounded writes; `scripts/install_tools.sh`).
+- OMArk .sum parser rewritten against a real mock output (first version had guessed the format).
+- After the patch, mock steps 06–08 ran: TOGA2 ~1.5 min per reference, integrate < 1 min, step 08 6 min.
+  Split genes: TOGA2 joins pieces from several scaffolds into one projection (BED pieces `$1`, `$2`, ...;
+  integrate also adds `$n` to protein names); step 08 code now handles both (a first version would have dropped
+  them silently). S2 TOGA2 classes: integrate writes no loss table, so classes are counted per query gene (best
+  projection's BED colour) for S1 and S2 alike; proposal for the owner.
+- BUSCO protein mode on mock: 2 min (idle Mac) to 4.7 h (while chain jobs ran): CPU/RAM contention, not data size.
+- Notebook 09: code runs top to bottom as a script (6 figures, summary table); the Jupyter kernel cannot start
+  in the agent's sandbox (no local ports), so the executed notebook + HTML are left to the owner.
+- BUSCO 6 sends anonymous usage statistics at the end of each run: now `--opt-out-run-stats` (sandbox had blocked
+  them, nothing was sent). OMArk downloads the NCBI taxonomy on first use: now one rule, md5-checked, resumable.
+- Step 02 FCS-GX rule written from the bioconda 0.5.5 package source (command, report name and header checked);
+  query taxid 184239 from NCBI's assembly report; summary script tested on a hand-made report; dry runs only.
+- Heavy full-data jobs (FCS-GX, RepeatModeler/Masker, SpliceAI, chains, TOGA2 runs) refuse to start without
+  `heavy_confirmed=yes`, which only `scripts/run_workflow.sh` passes after a y/N question. Full data on the Mac is
+  refused by the wrapper. Server guide: `docs/server_run_guide.md`.
+
 ## 2026-12-08 — server preparation
 - Decided (owner): all RefSeq isoforms as TOGA2 input; SpliceAI is used; heavy full-data steps (FCS-GX,
   RepeatModeler/Masker, SpliceAI) must ask for explicit confirmation before starting; FCS-GX developed as far

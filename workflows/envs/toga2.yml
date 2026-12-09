@@ -1,5 +1,5 @@
 # TOGA2 (steps 04, 06, 07). TOGA2 is not on conda: this environment holds its build tools, then TOGA2 is
-# cloned and built inside it (scripts/install_toga2.sh). Based on TOGA2's assets/venv/conda.yaml.
+# cloned, patched and built inside it (scripts/install_tools.sh). Based on TOGA2's assets/venv/conda.yaml.
 #   mamba env create -f workflows/envs/toga2.yml
 name: croc_toga2_tool
 channels:

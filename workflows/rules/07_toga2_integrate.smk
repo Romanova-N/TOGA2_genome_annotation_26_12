@@ -1,0 +1,70 @@
+# Step 07: setting S2 = TOGA2 runs with C. siamensis and A. mississippiensis combined by toga2.py integrate.
+# The run order in the input JSON sets the priority in ties (C. siamensis first: agent's proposal, see params.yaml).
+# The query sequence sizes are needed for the UCSC browser (BigBed) file of the combined annotation.
+
+
+rule step07:
+    input:
+        f"{OUT}/07_S2_integrated/query_annotation.bed",
+
+
+rule query_sequence_sizes:
+    input:
+        f"{OUT}/04_{QUERY}.2bit",
+    output:
+        f"{OUT}/07_{QUERY}_sequence_sizes.tsv",
+    shell:
+        "{TOGA2_ENV} twoBitToFa {input} stdout"
+        " | awk '/^>/ {{if (name) print name \"\\t\" size; name = substr($1, 2); size = 0; next}}"
+        " {{size += length($0)}} END {{print name \"\\t\" size}}' > {output}"
+
+
+rule toga2_integrate_input:
+    input:
+        runs=expand(rules.toga2_run.output, reference=REFERENCES),
+        isoforms=[f"{OUT}/04_{g}_toga2_input/toga.isoforms.tsv" for g in REFERENCES],
+    output:
+        f"{OUT}/07_S2_integrate_input.json",
+    run:
+        import json
+
+        runs = {}
+        for priority, reference in enumerate(REFERENCES, start=1):
+            folder = Path(OUT) / f"06_{reference}_toga2"
+            runs[reference] = {
+                "query_bed": str((folder / "query_annotation.bed").resolve()),
+                "exon_meta": str((folder / "meta" / "exon_meta.tsv.gz").resolve()),
+                "protein_file": str((folder / "protein.fa.gz").resolve()),
+                "nucleotide_file": str((folder / "nucleotide.fa.gz").resolve()),
+                "reference_isoforms": str(Path(f"{OUT}/04_{reference}_toga2_input/toga.isoforms.tsv").resolve()),
+                "priority": priority,
+            }
+            bigbed = list((folder / "ucsc_browser_files").glob("*.bb"))
+            bigbed = [path for path in bigbed if ".decorator." not in path.name]
+            if bigbed:
+                runs[reference]["ucsc_bigbed"] = str(bigbed[0].resolve())
+        Path(output[0]).write_text(json.dumps(runs, indent=2) + "\n")
+
+
+rule toga2_integrate:
+    input:
+        json=rules.toga2_integrate_input.output,
+        sizes=rules.query_sequence_sizes.output,
+    output:
+        bed=f"{OUT}/07_S2_integrated/query_annotation.bed",
+        genes=f"{OUT}/07_S2_integrated/query_genes.tsv",
+        by_reference=f"{OUT}/07_S2_integrated/query_genes_by_reference.tsv",
+        protein=f"{OUT}/07_S2_integrated/protein.fa.gz",
+        summary=f"{OUT}/07_S2_integrated/summary.txt",
+    params:
+        folder=f"{OUT}/07_S2_integrated",
+        statuses=config["integrate"]["accepted_statuses"],
+    log:
+        f"{LOGS}/07_S2_toga2_integrate.log",
+    threads: 1
+    resources:
+        mem_mb=8000,
+        runtime=60 if DATASET == "mock" else 24 * 60,
+    shell:
+        "({TOGA2_ENV} python {TOOLS[TOGA2_DIR]}/toga2.py integrate --ref_data {input.json} -o {params.folder}"
+        " --query_name {QUERY} -l {params.statuses} --chrom_sizes {input.sizes} -v) > {log} 2>&1"

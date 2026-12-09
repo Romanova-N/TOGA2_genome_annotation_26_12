@@ -31,7 +31,7 @@ def read_params() -> dict:
 def read_genome_sheet() -> pd.DataFrame:
     """Read metadata/genomes.tsv (one row per genome, with its role).
 
-    Used in: scripts/00_make_mock_data.py
+    Used in: scripts/00_make_mock_data.py, workflows/Snakefile, notebooks/09_summary.ipynb
     """
     return pd.read_csv(GENOME_SHEET, sep="\t", dtype=str)
 
@@ -39,7 +39,7 @@ def read_genome_sheet() -> pd.DataFrame:
 def genomes_with_role(genome_sheet: pd.DataFrame, role: str) -> list[str]:
     """Genome IDs whose role field (';'-separated) contains `role`, e.g. 'comparison' or 'reference_S2'.
 
-    Used in: scripts/00_make_mock_data.py
+    Used in: scripts/00_make_mock_data.py, workflows/Snakefile, workflows/rules/08_annotation_qc.smk
     """
     has_role = genome_sheet["role"].str.split(";").apply(lambda roles: role in roles)
     return genome_sheet.loc[has_role, "genome_id"].tolist()
@@ -48,7 +48,7 @@ def genomes_with_role(genome_sheet: pd.DataFrame, role: str) -> list[str]:
 def raw_file(genome_id: str, suffix: str) -> Path:
     """The downloaded NCBI file of a genome ending in `suffix`, e.g. '_genomic.gff.gz'.
 
-    Used in: scripts/00_make_mock_data.py
+    Used in: scripts/00_make_mock_data.py, workflows/Snakefile, workflows/rules/08_annotation_qc.smk
     """
     matches = sorted((DATA_RAW / genome_id).glob(f"*{suffix}"))
     if len(matches) != 1:
@@ -59,7 +59,8 @@ def raw_file(genome_id: str, suffix: str) -> Path:
 def md5_of(path: Path) -> str:
     """md5 checksum of a file.
 
-    Used in: scripts/00_make_mock_data.py
+    Used in: scripts/00_make_mock_data.py, scripts/01_assembly_stats.py, scripts/02_fcs_gx_summary.py,
+        scripts/04_prepare_genome.py, scripts/08_prepare_proteome.py, scripts/08_qc_summary.py
     """
     digest = hashlib.md5()
     with open(path, "rb") as handle:
@@ -73,7 +74,7 @@ def run_command(command: str, log) -> str:
 
     The command and its error output go to the log. Stops the script if the command fails.
 
-    Used in: scripts/00_make_mock_data.py
+    Used in: scripts/00_make_mock_data.py, scripts/04_prepare_genome.py
     """
     log.info("command: %s", command)
     result = subprocess.run(["bash", "-o", "pipefail", "-c", command], capture_output=True, text=True)
@@ -90,7 +91,7 @@ def read_gff(path: Path) -> pd.DataFrame:
     Added columns: ID, Parent (first parent only), Name, gene_biotype, protein_id, and root = the ID of the
     top-level feature (usually the gene) each line belongs to. start and end are integers.
 
-    Used in: scripts/00_make_mock_data.py
+    Used in: scripts/00_make_mock_data.py, src/nb08_annotation_qc.py
     """
     gff = pd.read_csv(
         path, sep="\t", header=None, names=GFF_COLUMNS, dtype=str, quoting=csv.QUOTE_NONE, comment=None
@@ -157,7 +158,8 @@ def read_fasta_records(path: Path):
     """Yield (name, sequence) for each record of a FASTA file (plain or .gz); name = first word of the header,
     sequence as bytes with the original upper/lower case.
 
-    Used in: scripts/01_assembly_stats.py
+    Used in: scripts/01_assembly_stats.py, scripts/03_repeat_masking_summary.py, src/nb04_prepare_references.py,
+        src/nb08_annotation_qc.py
     """
     opener = gzip.open if str(path).endswith(".gz") else open
     name, lines = None, []
@@ -171,3 +173,46 @@ def read_fasta_records(path: Path):
                 lines.append(line.rstrip())
     if name is not None:
         yield name, b"".join(lines)
+
+
+def start_step_log(step_name: str, dataset: str):
+    """Set up the two logs of a script run (RULES.md section 12): returns (logger, log path, report path).
+
+    Files: logs/<dataset>/<step_name>_<YYYY-MM-DD_HHMM>.log and ..._report.md
+
+    Used in: scripts/02_fcs_gx_summary.py, scripts/04_prepare_genome.py, scripts/08_prepare_proteome.py,
+        scripts/08_qc_summary.py
+    """
+    import logging
+    import sys
+    from datetime import datetime
+
+    from src.paths import LOGS_DIR
+
+    stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+    log_dir = LOGS_DIR / dataset
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / f"{step_name}_{stamp}.log"
+    report_path = log_dir / f"{step_name}_{stamp}_report.md"
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        handlers=[logging.FileHandler(log_path), logging.StreamHandler(sys.stdout)],
+        force=True,
+    )
+    log = logging.getLogger(step_name)
+    log.info("command: %s", " ".join(sys.argv))
+    return log, log_path, report_path
+
+
+def write_step_report(report_path: Path, title: str, dataset: str, status: str, lines: list[str]) -> None:
+    """Write the human-readable report; the status (OK/FAILED) is in the title line.
+
+    Used in: scripts/02_fcs_gx_summary.py, scripts/04_prepare_genome.py, scripts/08_prepare_proteome.py,
+        scripts/08_qc_summary.py
+    """
+    with open(report_path, "w") as handle:
+        handle.write(f"# {title} ({dataset} data) — {status}\n\n")
+        if dataset == "mock":
+            handle.write("Test data only: not for biological interpretation.\n\n")
+        handle.write("\n".join(lines) + "\n")

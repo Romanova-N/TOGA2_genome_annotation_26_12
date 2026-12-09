@@ -1,7 +1,7 @@
 # Compute resources and runtime estimates
 
-Planning numbers, written 2026-12-08 before any code exists. "Docs" = stated in the tool's documentation (source
-linked); "estimate" = my judgement, to be replaced by measured times after the first local mock run.
+Planning numbers, written 2026-12-08 before any code existed; local mock times measured 2026-12-08/09 are marked
+"measured". "Docs" = stated in the tool's documentation (source linked); "estimate" = my judgement.
 
 ## Local machine budget
 
@@ -23,16 +23,17 @@ to a few hundred proteins each; 10 threads. Confidence is low to moderate; the f
 | 01 assembly stats + masking check | mock and full (query + both references) | **measured: < 1 min mock, 3 min full** |
 | 02 FCS-GX | not run locally; code tested on an example report | – |
 | 03 RepeatModeler + RepeatMasker | real run on the mock query | 0.5–3 h |
-| 04 reference preparation | `prepare-input`, 2bit files | 5–15 min |
-| 05 LASTZ chains | 2 pairs (query vs each reference region) | 20–90 min |
-| 06 TOGA2 | 2 runs (C. siamensis, A. mississippiensis) | 20–80 min |
-| 07 TOGA2 integrate | – | < 10 min |
-| 08 QC | BUSCO proteins + genome mode, OMArk, gene stats | 25–90 min |
+| 04 reference preparation | `prepare-input`, 2bit files | **measured: < 1 min** |
+| 05 LASTZ chains | 2 pairs (query vs each reference region) | **measured: ~9 h** (estimate was far too low): almost all in the fill step, 1,000 jobs × 16 GB request = 3 at a time per reference on 48 GB |
+| 06 TOGA2 | SpliceAI on the query, then 2 runs (C. siamensis, A. mississippiensis) | **measured: SpliceAI 6.8 min; each run ~1.5 min** (58–60 reference genes) |
+| 07 TOGA2 integrate | – | **measured: < 1 min** |
+| 08 QC | BUSCO proteins + genome mode, OMArk, gene stats | **measured:** BUSCO protein mode 2 min per 500 proteins when the Mac was idle, up to 4.7 h while the chain jobs ran in parallel (CPU/RAM contention); BUSCO genome mode 3.3 min; OMArk 1.7 min per proteome (+1.5 min once for the NCBI taxonomy) |
 | 09 summary notebook | table + figures | < 5 min |
-| **Total run** | without step 03 / with step 03 | **~1.5–5 h / ~2–8.5 h** |
+| **Total run** | without step 03 (measured) | **~10 h**, dominated by step 05; the rest ~30 min on an idle Mac |
 
-Main uncertainties: RepeatModeler on a small genome, whether TOGA2 builds and runs on macOS at all, and how much
-RAM the OMAmer database needs (not stated in its docs; `LUCA.h5` is 9.9 GB on disk, so it should fit the 24 GB budget).
+TOGA2 builds and runs on macOS (after the CESAR patch, `docs/notes.md` 2026-12-09). Still unknown: the peak RAM of
+OMAmer with `LUCA.h5` (not measured; the jobs reserved 20 GB and ran), and RepeatModeler on the mock (not run). The
+chain step's fill requests (16 GB each) are what limits the Mac; on the server they run as SLURM jobs.
 
 ## Server: recommended resources per tool
 

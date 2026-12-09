@@ -37,9 +37,17 @@ On the Mac, the workflow runs on the small mock dataset (all tools except FCS-GX
 mamba activate croc_toga2
 # step 00: mock dataset in data/interim/00_mock/ (~2 min, ~7 GB RAM; needs CRHOM_GENOME_FA in ~/refs.env)
 python scripts/00_make_mock_data.py
-# workflow steps (targets step01, step03, ...); add -n for a dry run; --config must come last
-snakemake -s workflows/Snakefile --profile workflows/profiles/local step01 --config dataset=mock
+# workflow steps: targets step01 ... step08 (step08 needs all earlier steps); local profile on the Mac,
+# slurm profile on the server. The wrapper lists the heavy jobs (FCS-GX, repeat masking, SpliceAI, chains, TOGA2)
+# with their resources and asks y/N before a full-data run; it refuses full data on the Mac. -n = dry run.
+bash scripts/run_workflow.sh step08 mock
+bash scripts/run_workflow.sh step08 full -n     # server only
+# step 09: summary table and figures (results/tables|figures/<dataset>/09_*); set DATASET in the first cells
+cd notebooks && jupyter nbconvert --to notebook --execute --inplace 09_summary.ipynb \
+    && jupyter nbconvert --to html 09_summary.ipynb
 ```
+
+Server: step-by-step guide with resources per rule in `docs/server_run_guide.md`.
 
 ## Layout
 

@@ -8,43 +8,37 @@ Sensitive details go in `docs/project_context.private.md`.
 
 ## Current state
 
-Context files done (2026-12-08); git repository on GitHub. Stage A (software) done on the Mac:
-`scripts/install_tools.sh` ran OK (`logs/install_tools_2026-12-08_1156_report.md`): environments created, TOGA2
-v2.0.12 built and its test run finished, make_lastz_chains v2.0.9 test produced a final chain file. Not yet run on
-the server. Stage B done on the Mac: `scripts/download_data.sh` ran OK
-(`logs/download_data_2026-12-08_1544_report.md`): 2 references + 5 comparison annotations in `data/raw/`, BUSCO
-`sauropsida_odb10`, OMAmer `LUCA.h5`; all md5-checked, md5s in `data/README.md`; accessions, assembly names and
-annotation releases match `metadata/genomes.tsv`. Not yet run on the server. Stage C done on the Mac: step 00
-(`scripts/00_make_mock_data.py`) ran OK (`logs/00_make_mock_data_2026-12-08_1702_report.md`): matched mock
-data in `data/interim/00_mock/` (see `data/README.md`); deterministic. Stage D started: Snakemake workflow
-(`workflows/Snakefile`, profiles `local` and `slurm`) with steps 01 and 03. Step 01 ran on mock and on the full
-genomes on the Mac (`logs/full/01_assembly_stats_*_report.md`). Step 03 tested up to a dry run and the environment
-(RepeatModeler 2.0.9 / RepeatMasker 4.2.4, Intel build, starts under Rosetta); not run (no re-masking decided). Server: no runs for now (server migration planned; data could be lost).
+Steps 00–09 run end to end on the **mock data** on the Mac (2026-12-09): the whole Snakemake workflow (`step08`) plus
+the notebook code of step 09. Mock numbers only test the code. Software and data were set up on the Mac on
+2026-12-08 (`logs/install_tools_2026-12-08_1156_report.md`, `logs/download_data_2026-12-08_1544_report.md`).
+Two upstream bugs found on mock and patched in `scripts/install_tools.sh` (details `docs/notes.md` 2026-12-09):
+make_lastz_chains v2.0.9 ignored soft-masking; CESAR overflowed a 256-byte buffer on long profile paths.
+Step 02 (FCS-GX) written and dry-run only (Linux-only tool). Step 03 code kept, not run (no re-masking decided).
+Nothing has run on the server. Full-data heavy jobs are gated: `scripts/run_workflow.sh` asks y/N first.
 
 ## Next step
 
-Owner: set up the server (clone, `install_tools.sh`, `download_data.sh`). Agent: steps 04–08 on the mock data, plus
-the confirmation gate for heavy steps and step 02 (FCS-GX, prepared for the server).
-Then step 04 (reference preparation), tested on mock data.
-On the server, `scripts/install_tools.sh` and `scripts/download_data.sh` can be run any time. The server install (`scripts/install_tools.sh` on Linux) can be done any time.
-Local mock run estimate and server resource recommendations: `docs/resources.md` (to be updated with measured times).
+Owner: review this session's work (summary in the chat of 2026-12-09; decisions to confirm below), then on the server:
+rerun `scripts/install_tools.sh` (applies both patches), mock run, then full run, following
+`docs/server_run_guide.md`. Notebook 09 HTML still to be made (kernel start was blocked in the agent's sandbox).
 
 ## Analysis steps
 
-Mock runs locally (all tools that install on macOS; FCS-GX only on the server), then mock + full runs on the server (SLURM, conda, no containers), all via Snakemake.
+Mock runs locally (all tools that install on macOS; FCS-GX only on the server), then mock + full runs on the server
+(SLURM, conda, no containers), all via Snakemake.
 
 | Step | Notebook / script | Status | Last run (data) | Notes |
 |---|---|---|---|---|
 | 00 | `scripts/00_make_mock_data.py` | done (Mac) | 2026-12-08 (full inputs) | 10 Mb C. siamensis region, 42 query scaffolds (10.1 Mb), 10.4 Mb alligator region, 500-gene comparison samples |
-| 01 | `workflows/rules/01_assembly_stats.smk` | done (Mac: mock + full) | 2026-12-08 | contiguity, GC, % lowercase overall/per sequence; query + both references; values match NCBI assembly stats |
-| 02 | `workflows/` rule `02_fcs_gx` | planned | – | report only; cleaning after owner review |
-| 03 | `workflows/rules/03_repeat_masking.smk` | skipped on full data (decision) | – | code kept (RepeatModeler -LTRStruct → RepeatMasker -xsmall); mock test optional |
-| 04 | `workflows/` rule `04_prepare_references` | planned | – | `toga2.py prepare-input`, 2bit (inputs from `scripts/download_data.sh`) |
-| 05 | `workflows/` rule `05_lastz_chains` | planned | – | `make_lastz_chains` v2.0.9, query vs each reference |
-| 06 | `workflows/` rule `06_toga2` | planned | – | C. siamensis run = setting S1; A. mississippiensis run = intermediate for S2 only, not reported |
-| 07 | `workflows/` rule `07_toga2_integrate` | planned | – | `toga2.py integrate` of both runs = setting S2 |
-| 08 | `workflows/` rule `08_annotation_qc` | planned | – | BUSCO, OMArk, TOGA2 classes, gene stats; also the 7 RefSeq proteomes |
-| 09 | `notebooks/09_summary.ipynb` | planned | – | summary table + figures |
+| 01 | `workflows/rules/01_assembly_stats.smk` | done (Mac: mock + full) | 2026-12-08 | contiguity, GC, % lowercase; values match NCBI assembly stats |
+| 02 | `workflows/rules/02_fcs_gx.smk` | written, dry run only | – | report only; cleaning rule after owner review; needs FCS-GX database on the server |
+| 03 | `workflows/rules/03_repeat_masking.smk` | skipped on full data (decision) | – | code kept; not run on mock |
+| 04 | `workflows/rules/04_prepare_references.smk` | done (Mac: mock) | 2026-12-08 | renamed 2bit copies + `toga2.py prepare-input` |
+| 05 | `workflows/rules/05_lastz_chains.smk` | done (Mac: mock) | 2026-12-09 | patched make_lastz_chains; ~9 h on the Mac |
+| 06 | `workflows/rules/06_toga2.smk` | done (Mac: mock) | 2026-12-09 | SpliceAI + 2 TOGA2 runs; S1 = C. siamensis run |
+| 07 | `workflows/rules/07_toga2_integrate.smk` | done (Mac: mock) | 2026-12-09 | `toga2.py integrate` = S2 |
+| 08 | `workflows/rules/08_annotation_qc.smk` | done (Mac: mock) | 2026-12-09 | BUSCO (proteins + genome), OMArk, TOGA2 classes, gene structure; table `results/tables/<ds>/08_annotation_qc.tsv` |
+| 09 | `notebooks/09_summary.ipynb` | code runs (Mac: mock), HTML not yet | 2026-12-09 | table + 6 figures in `results/figures/<ds>/` |
 
 ## Decisions and evidence
 
@@ -75,32 +69,43 @@ Mock runs locally (all tools that install on macOS; FCS-GX only on the server), 
 | 2026-12-08 | all | Downloads with curl from the NCBI FTP site (not the `datasets` CLI): resumable, checked against NCBI's md5 lists; script runs in the background, survives terminal/SSH close | owner's request; `scripts/download_data.sh` |
 | 2026-12-08 | 08 | OMAmer database `LUCA.h5` (OMArk's default; not the smaller `Metazoa.h5`), pinned to Zenodo record 20814376 (OMA May 2026, 9.9 GB) | owner's choice; same database on both machines (`omabrowser.org/All/LUCA.h5` always serves the newest) |
 | 2026-12-08 | 08–09 | Comparison set = the 7 NCBI RefSeq crocodilian annotations; BUSCO/OMArk recomputed uniformly, NCBI-reported values kept as an extra column | `metadata/genomes.tsv`; NCBI BUSCO versions differ (4.0.2–5.7.1) |
+| 2026-12-09 | 05 | make_lastz_chains v2.0.9 patched to keep soft-masking (2 lines); **owner to confirm** (alternative: v2.0.8) | mock: 0% lowercase reached LASTZ, 26x repeat hits; `docs/notes.md` |
+| 2026-12-09 | 06 | CESAR patched: profile-path buffer 256 -> 1024 bytes, bounded writes | 2/150 mock CESAR jobs crashed; on Linux the overflow could corrupt silently |
+| 2026-12-09 | 08 | BUSCO run with `--opt-out-run-stats` (no usage statistics sent) | BUSCO 6 otherwise reports runs to its developers |
+| 2026-12-09 | all | Heavy full-data jobs need `heavy_confirmed=yes`, given only by `scripts/run_workflow.sh` after y/N | owner asked to be asked before heavy steps |
+| 2026-12-09 | all | Switch to containers (Apptainer on the server, prebuilt images where they exist); rebuild planned later, not started | owner: server has Apptainer; Mac tool builds cost most setup time; no speed cost on Linux |
 
 ## Environment and verification
 
 - Environments: `environment.yml` (croc_toga2) + `workflows/envs/*.yml`; all solve on osx-arm64 and linux-64
   (dry-run 2026-12-08; AGAT, OMArk, RepeatModeler only as osx-64 builds on the Mac). Lock files: not yet.
-- Last checks run: `scripts/install_tools.sh` on macOS arm64, 2026-12-08: OK (TOGA2 and make_lastz_chains tests pass)
-- Known limitations or failures: pre-commit, nbstripout and jupyter are not installed locally;
-  `git init` was blocked by the agent sandbox (cannot write `.git/hooks`)
+- Last checks run (2026-12-09, Mac): `step08` on mock, all rules OK; notebook 09 code run as a script, OK (Jupyter
+  kernel could not start in the agent's sandbox); full-data dry run of `step02 step08` resolves (48 jobs).
+- Not verified: anything on Linux/SLURM; FCS-GX; the y-path of `scripts/run_workflow.sh`; `pre-commit` (not run:
+  without a ruff line-length setting, ruff-format would rewrap all Python files to 88 columns).
 
 ## Open questions
 
 Undecided points. Agents flag these; they don't resolve them.
 
-- Sequence names for chains/TOGA2: make_lastz_chains v2.0.9 cannot handle names with dots (all NCBI accessions).
-  Plan (technical, step 04): one renamed copy per genome ('.' -> '_'), 2bit v0, with a rename table, used by both
-  make_lastz_chains and TOGA2 so names match; results translated back to NCBI names at the end.
-- Step 08: check that OMAmer 2.1 reads the May 2026 `LUCA.h5` database.
-- Bioconda check (2026-12-08): `ncbi-fcs-gx` is Linux-only; metaeuk has no macOS arm64 build; TOGA2 (built from
-  source) is untested on macOS.
-- How does TOGA2 handle genes split across scaffolds (query contig N50 99 kb)? No `--fragmented_genome`-like option
-  was found in the docs; check `toga2.py run --help` / wiki or ask the authors.
+- Sequence names: step 04 uses renamed copies ('.' -> '_') with a rename table; translating final outputs back to
+  NCBI names is not written yet (needed for the full-data deliverables).
+- make_lastz_chains: keep the 2-line soft-masking patch to v2.0.9, or use v2.0.8 unpatched? (agent: patch)
+- Isoforms: `toga2.relative_length_threshold: 0.8` (prepare-input default) drops isoforms with CDS < 0.8 x the
+  longest. Owner decided "all isoforms": keep the default or set 0 to keep every isoform?
+- Integrate (S2): priority C. siamensis first, accepted classes FI,I,PI,UL (agent's proposal; `config/params.yaml`).
+- Step 08 proteomes: TOGA2 lost/missing genes are currently included (all genes in `query_genes.tsv`; the lost
+  ones can carry internal stops). Keep, or only FI/I/PI/UL for BUSCO/OMArk?
+- Step 08 TOGA2 classes: counted per query gene (class of its best projection) for both S1 and S2, because
+  integrate writes no loss table. TOGA2's own per-reference-gene table exists for S1 only and differs slightly
+  (mock: 58 reference genes vs 57 query genes). Accept this definition?
+- CESAR profile for non-canonical U12 acceptors: the TOGA2 developers use an equiprobable profile since v2.0.8
+  (`test_input/CESAR2.0_profiles/README.md`); prepare-input does not set it. Follow them or keep the default?
 - TOGA2 companion data: TOGA2 can use precomputed intron classes / SpliceAI tracks for genomes in its companion
   dataset (hgdownload.soe.ucsc.edu); check whether rAllMis1 or Csi_T2T_1.0 are included before computing them.
-- Where do full-data runs happen given the server migration (RepeatModeler on the full query: 2–5 server days;
-  on the Mac with 10 threads probably 1–2 weeks, estimate)?
-- FCS-GX hits: which actions to apply (after the step 02 report).
-- Does the server have internet access for downloads (NCBI Datasets, BUSCO/OMAmer databases), and is the FCS-GX
-  database already there?
-- Final figure list (proposal in `docs/project_context.md`).
+- Server: SLURM partition name for TOGA2/chains (`cluster_queue: batch` is a placeholder); internet access for the
+  NCBI taxonomy (OMArk, once) and databases; is the FCS-GX database already there?
+- FCS-GX hits: which actions to apply (after the step 02 report); the cleaning rule is not written yet.
+- Not implemented yet: NCBI-reported BUSCO values as an extra column; contig N50 vs BUSCO figure (comparison
+  genomes not downloaded); figure list to confirm (proposal in `docs/project_context.md`).
+- ruff: add `line-length = 120` (the style used so far) before the first `pre-commit run`?

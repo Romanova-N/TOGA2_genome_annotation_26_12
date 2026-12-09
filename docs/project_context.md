@@ -82,7 +82,8 @@ Planned figures (proposal, to confirm when step 09 is written):
 - TOGA2 projects reference genes: only protein-coding CDS of genes present in the references; no UTRs, ncRNA or
   lineage-specific genes. Comparisons with RefSeq (EGAP) annotations are therefore not like-for-like.
 - The query is fragmented (contig N50 99 kb): many genes span scaffold breaks, which lowers completeness regardless
-  of the annotation method. How TOGA2 handles split genes is not yet checked (see `HANDOFF.md`, open questions).
+  of the annotation method. TOGA2 joins a gene's pieces from several scaffolds into one projection (seen on the
+  mock data: one gene from 3 scaffolds, BED pieces `$1`–`$3`, one stitched protein).
 - BUSCO values recomputed here may differ from values NCBI reports (different BUSCO versions); both are kept.
 
 ## Terms and abbreviations

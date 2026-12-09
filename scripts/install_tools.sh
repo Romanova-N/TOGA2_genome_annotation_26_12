@@ -119,6 +119,20 @@ if [ ! -d "$MAKE_LASTZ_CHAINS_DIR/.git" ]; then
 fi
 git -C "$MAKE_LASTZ_CHAINS_DIR" describe --tags
 
+# Patch (2026-12-08): v2.0.9 copies each genome piece from .2bit to FASTA with py2bit before LASTZ, but opens the
+# .2bit without soft-masking, so LASTZ seeds in repeats too (v2.0.8 gave LASTZ the .2bit itself, which keeps the
+# masking). Opening with storeMasked=True restores the masking. Two lines in standalone_scripts/run_lastz.py;
+# safe to run again. The test run below checks that the tool still works.
+step "patch make_lastz_chains: keep soft-masking for LASTZ"
+run_lastz="$MAKE_LASTZ_CHAINS_DIR/standalone_scripts/run_lastz.py"
+perl -pi -e 's/py2bit\.open\(path\)/py2bit.open(path, True)/; s/py2bit\.open\(two_bit_path\)/py2bit.open(two_bit_path, True)/' "$run_lastz"
+if [ "$(grep -c 'py2bit.open(.*, True)' "$run_lastz")" -ne 2 ] || grep -q 'py2bit.open([a-z_]*)' "$run_lastz"; then
+    echo "ERROR: make_lastz_chains soft-masking patch did not apply as expected (has run_lastz.py changed?)"
+    exit 1
+fi
+echo "make_lastz_chains patched: py2bit opens .2bit files with soft-masking"
+git -C "$MAKE_LASTZ_CHAINS_DIR" diff --stat
+
 step "clone TOGA2 $TOGA2_VERSION"
 if [ ! -d "$TOGA2_DIR/.git" ]; then
     git clone --branch "$TOGA2_VERSION" --recurse-submodules \
@@ -147,6 +161,21 @@ step "TOGA2 build"
 # Same targets as 'make' (build) except install_binaries, which downloads Linux-only UCSC binaries,
 # and install_python, which is the pip step above
 mamba run -n croc_toga2_tool make -C "$TOGA2_DIR" chmod build_c
+
+# CESAR2 patch: it builds "<cesar dir>/extra/tables/<clade>/<profile path>" in a 256-byte buffer even when the
+# profile path is absolute. Long project paths overflow it: macOS stops CESAR (SIGTRAP, exit 133), Linux may
+# silently corrupt memory. Raise the limit to 1024 (CESAR's own PATH_STRING_LENGTH) and bound the four writes.
+cesar_src="$TOGA2_DIR/CESAR2.0/src"
+perl -pi -e 's/#define PROFILE_FILENAME_LENGTH 256/#define PROFILE_FILENAME_LENGTH 1024/' "$cesar_src/Profile.h"
+perl -pi -e 's/sprintf\((fileInsideBinaryLocation|pathInsideBinaryLocation), /snprintf($1, PROFILE_FILENAME_LENGTH, /' \
+    "$cesar_src/Cesar.c"
+if ! grep -q "#define PROFILE_FILENAME_LENGTH 1024" "$cesar_src/Profile.h" \
+    || [ "$(grep -c 'snprintf([a-zA-Z]*BinaryLocation, PROFILE_FILENAME_LENGTH' "$cesar_src/Cesar.c")" -ne 4 ]; then
+    echo "ERROR: CESAR2 profile-path patch did not apply; check $cesar_src/Profile.h and Cesar.c"
+    exit 1
+fi
+rm -f "${cesar_src:?}"/*.o   # the Makefile does not track headers: rebuild every object with the new limit
+git -C "$TOGA2_DIR/CESAR2.0" diff --stat || true
 
 # CESAR2: its Makefile ends with 'mv CESAR cesar'. On macOS (case-insensitive disk) both names are the same file,
 # so that last command fails although the program was built. Check the program itself instead of make's exit code.

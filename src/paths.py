@@ -26,7 +26,8 @@ def read_refs(names: list[str]) -> dict[str, Path]:
     A variable set in the environment wins; the others are read from ~/refs.env ($HOME etc. are expanded).
     Stops with a clear error if a variable is missing.
 
-    Used in: scripts/00_make_mock_data.py
+    Used in: scripts/00_make_mock_data.py, workflows/Snakefile, workflows/rules/02_fcs_gx.smk,
+        workflows/rules/08_annotation_qc.smk
     """
     values = {name: os.environ[name] for name in names if os.environ.get(name)}
     missing = [name for name in names if name not in values]
