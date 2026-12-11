@@ -1,19 +1,25 @@
-# Main workflow (steps 01-08). Run from the project folder, in the croc_toga2 environment.
+# Main workflow (steps 01-08 and 10). Run from the project folder, in the croc_toga2 environment, on Linux:
+# the Mac runs it inside the Lima VM 'apptainer', the server (PDC Dardel) after 'module load apptainer'.
 # Full data: start through scripts/run_workflow.sh, which asks before heavy jobs. Direct use:
-#   Mac, mock data:     snakemake -s workflows/Snakefile --profile workflows/profiles/local <target> --config dataset=mock
+#   Mac VM, mock data:  snakemake -s workflows/Snakefile --profile workflows/profiles/local <target> --config dataset=mock
 #   Server, full data:  snakemake -s workflows/Snakefile --profile workflows/profiles/slurm <target> --config dataset=full
-# Targets: step01, step02 (server only), step03, step04, step05, step06, step07, step08. --config must come last. Add -n for a dry run.
-# Outputs: data/interim/<dataset>/NN_*, results/tables/<dataset>/NN_*, logs/<dataset>/NN_*
+# Targets: step01, step02 (server only), step03, step04, step05, step06, step07, step08, step10 (09 is a notebook).
+# --config must come last. Add -n for a dry run.
+# Outputs: data/interim/<dataset>/NN_*, data/processed/<dataset>/10_* (final annotation, NCBI names),
+#          results/tables/<dataset>/NN_*, logs/<dataset>/NN_*
+# Tools run in Apptainer containers (config/containers.yaml), fetched once with scripts/fetch_containers.sh.
 
 import os
-import platform
+import shutil
 import sys
 from pathlib import Path
+
+import yaml
 
 sys.path.insert(0, str(Path(workflow.basedir).parent))
 
 from src.common import genomes_with_role, raw_file, read_genome_sheet
-from src.paths import PROJECT_DIR, read_refs
+from src.paths import CONTAINERS_FILE, PROJECT_DIR, TOOLS_DIR, read_optional_refs, read_refs
 
 workdir: str(PROJECT_DIR)
 configfile: str(PROJECT_DIR / "config" / "params.yaml")
@@ -25,15 +31,9 @@ OUT = f"data/interim/{DATASET}"
 TABLES = f"results/tables/{DATASET}"
 LOGS = f"logs/{DATASET}"
 
-# Apple Silicon Macs: RepeatModeler, OMArk and AGAT exist only as Intel (osx-64) builds, so the environments
-# Snakemake builds here are all Intel ones (they run via Rosetta). Linux is not affected.
-if platform.system() == "Darwin" and platform.machine() == "arm64":
-    os.environ["CONDA_SUBDIR"] = "osx-64"
-
-# Nextflow executor of make_lastz_chains and TOGA2 ('auto': local on macOS, slurm on Linux)
-for section in ["chains", "toga2"]:
-    if config[section]["executor"] == "auto":
-        config[section]["executor"] = "local" if platform.system() == "Darwin" else "slurm"
+# Nextflow executor of make_lastz_chains ('auto': slurm where SLURM is installed (server), otherwise local (Mac VM))
+if config["chains"]["executor"] == "auto":
+    config["chains"]["executor"] = "slurm" if shutil.which("sbatch") else "local"
 
 GENOME_SHEET = read_genome_sheet()
 QUERY = genomes_with_role(GENOME_SHEET, "query")[0]
@@ -59,29 +59,80 @@ def reference_gff(genome_id):
     return str(raw_file(genome_id, "_genomic.gff.gz"))
 
 
-def existing_env(name):
-    """Folder of a named environment made by scripts/install_tools.sh (conda lists mamba's environments by path).
+# ---- Containers -----------------------------------------------------------------------------------------------
+CONTAINERS = yaml.safe_load(CONTAINERS_FILE.read_text())
+OPTIONAL_REFS = read_optional_refs(
+    ["CONTAINER_IMAGES_DIR", "APPTAINER_EXTRA_BINDS", "CRHOM_GENOME_FA", "FCS_GX_DB_DIR", "BUSCO_DOWNLOADS_DIR",
+     "OMAMER_DB", "REPEATMASKER_LIBRARIES_DIR"]
+)
+IMAGES_DIR = Path(OPTIONAL_REFS.get("CONTAINER_IMAGES_DIR", TOOLS_DIR / "images"))
+MAKE_LASTZ_CHAINS_DIR = TOOLS_DIR / f"make_lastz_chains_{CONTAINERS['make_lastz_chains_pipeline']['tag']}"
 
-    Rules use it through use_env() (explicit; does not depend on conda activation).
+
+def container_image(name):
+    """Image of a tool: <images folder>/<name>.sif (Mac VM) or the sandbox folder <images folder>/<name> (Dardel)."""
+    sif = IMAGES_DIR / f"{name}.sif"
+    sandbox = IMAGES_DIR / name
+    if sandbox.is_dir():
+        return sandbox
+    return sif
+
+
+def container_binds():
+    """Folders the containers must see: the project, the folders of the reference files and databases, and the
+    extra folders in APPTAINER_EXTRA_BINDS (comma-separated; e.g. /cfs/klemming on Dardel). Real paths, because
+    links that point outside a bound folder are not followed inside a container."""
+    folders = [PROJECT_DIR, PROJECT_DIR.resolve()]
+    for name in ["FCS_GX_DB_DIR", "BUSCO_DOWNLOADS_DIR", "REPEATMASKER_LIBRARIES_DIR"]:
+        if name in OPTIONAL_REFS:
+            folders.append(Path(OPTIONAL_REFS[name]).resolve())
+    for name in ["CRHOM_GENOME_FA", "OMAMER_DB"]:
+        if name in OPTIONAL_REFS:
+            folders.append(Path(OPTIONAL_REFS[name]).resolve().parent)
+    extra = OPTIONAL_REFS.get("APPTAINER_EXTRA_BINDS", "")
+    folders += [Path(folder) for folder in extra.split(",") if folder]
+    # existing folders only, each once, and none inside another one already in the list; always in the same order
+    # (shortest path first, then alphabetical), so the command text does not change between runs
+    kept = []
+    existing = {folder for folder in folders if folder.exists()}
+    for folder in sorted(existing, key=lambda path: (len(path.parts), str(path))):
+        if not any(folder.is_relative_to(parent) for parent in kept):
+            kept.append(folder)
+    return ",".join(str(folder) for folder in kept)
+
+
+CONTAINER_BINDS = container_binds()
+
+
+def container(name, env=None):
+    """Shell prefix that runs the rest of a command in a tool's container.
+
+    --cleanenv: nothing from the host environment (conda, PYTHONPATH, ...) leaks in; variables a tool needs are
+    passed with --env. If the image is missing, the job stops with a message instead.
     """
-    import json
-    import subprocess
-
-    for program in ["conda", "mamba"]:
-        result = subprocess.run([program, "env", "list", "--json"], capture_output=True, text=True)
-        if result.returncode == 0:
-            for prefix in json.loads(result.stdout)["envs"]:
-                if Path(prefix).name == name:
-                    return prefix
-    raise ValueError(f"environment {name} not found: run scripts/install_tools.sh first")
+    image = container_image(name)
+    if not image.exists():
+        return (f"echo 'Container image {name} not found in {IMAGES_DIR}: run scripts/fetch_containers.sh' >&2;"
+                " exit 1; ")
+    env = {"PYTHONNOUSERSITE": "1"} | (env or {})
+    env_options = " ".join(f"--env {key}={value}" for key, value in env.items())
+    return f"apptainer exec --cleanenv {env_options} --bind {CONTAINER_BINDS} {image}"
 
 
-def use_env(prefix):
-    """Shell prefix that makes a rule use an environment: its programs first on PATH, and JAVA_HOME (the only thing
-    conda activation sets for these environments; Nextflow needs it)."""
-    return f"export PATH={prefix}/bin:$PATH JAVA_HOME={prefix}/lib/jvm;"
+# Shell prefixes used in the rules, one per tool container
+# FCS-GX: NCBI's wrapper fcs.py reports usage by default; run_gx.py (called here) reports only when given
+# --phone-home-label, which rule 02 never passes (checked in the image by scripts/fetch_containers.sh).
+# fcs.py's two off-switches are set as well, in case a later image changes this.
+FCS_GX = container("fcs_gx", {"NCBI_FCS_REPORT_ANALYTICS": 0, "DO_NOT_TRACK": 1})
+REPEATS = container("repeats")
+BUSCO = container("busco")
+OMARK = container("omark")
+# TOGA2 and its Nextflow: Nextflow writes launcher files into NXF_HOME (the container itself is read-only)
+TOGA2 = container("toga2", {"NXF_HOME": TOOLS_DIR / "nextflow_home"})
+TOGA2_PY = "python /opt/TOGA2/toga2.py"
 
 
+# ---- Confirmation of heavy jobs -------------------------------------------------------------------------------
 # Heavy jobs on the full data (days of CPU or hundreds of GB of RAM) start only after an explicit confirmation
 # (owner, 2026-12-08): scripts/run_workflow.sh lists them, asks y/N and then passes heavy_confirmed=yes.
 # Without it these jobs stop at once with a message. Mock jobs are never blocked.
@@ -97,11 +148,6 @@ def heavy_guard(rule_name):
             " exit 1; ")
 
 
-TOOLS = read_refs(["TOGA2_DIR", "MAKE_LASTZ_CHAINS_DIR"])
-TOGA2_ENV = use_env(existing_env("croc_toga2_tool"))
-LASTZ_CHAINS_ENV = use_env(existing_env("croc_lastz_chains"))
-
-
 include: "rules/01_assembly_stats.smk"
 include: "rules/02_fcs_gx.smk"
 include: "rules/03_repeat_masking.smk"
@@ -110,3 +156,4 @@ include: "rules/05_lastz_chains.smk"
 include: "rules/06_toga2.smk"
 include: "rules/07_toga2_integrate.smk"
 include: "rules/08_annotation_qc.smk"
+include: "rules/10_ncbi_names.smk"

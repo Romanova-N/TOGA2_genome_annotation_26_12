@@ -1,9 +1,9 @@
-# Snakemake profile for the Mac: at most 10 threads and 24 GB RAM in total (config/params.yaml, resources.local),
-# leaving the rest for other work. Jobs asking for more threads (e.g. 32 for RepeatModeler) get 10.
+# Snakemake profile for the Mac, used inside the Lima VM 'apptainer': at most 10 threads and 24 GB RAM in total
+# (config/params.yaml, resources.local), leaving the rest for other work. Jobs asking for more threads get 10.
+# Tools run in Apptainer containers (config/containers.yaml); nothing is installed by Snakemake.
 cores: 10
 resources:
   - mem_mb=24000
-software-deployment-method: conda
 printshellcmds: true
 rerun-incomplete: true
 show-failed-logs: true

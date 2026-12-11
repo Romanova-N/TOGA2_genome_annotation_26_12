@@ -1,0 +1,123 @@
+Bootstrap: docker
+# Miniforge 26.9.4-2, linux/amd64 image pinned by digest (amd64 also when built on the arm64 Mac VM)
+From: condaforge/miniforge3@sha256:69d0e49dbf7aacfe57b47e3b5c1b9ce23e89e5767c4988cd518d63d0b94c5d07
+
+# TOGA2 v2.0.12 for steps 04, 06 and 07 (local Nextflow executor inside the container).
+# Same build as the tested Mac install (old scripts/install_tools.sh) and the developers' supply/containers recipe:
+# conda environment with the build tools, TOGA2 cloned at a fixed tag, Python packages, C/CESAR2/Cython/Rust parts,
+# postoga, models. Differences from the developers' recipe: pinned versions, conda instead of rustup/apt Java,
+# UCSC tools from conda (482, as on the Mac) except bigWigToWig, the CESAR2 profile-path patch (docs/notes.md
+# 2026-12-09), PRANK pinned to a commit.
+# bigWigToWig: TOGA2 reads the SpliceAI tracks with 'bigWigToWig -bed=... -header'; conda's 482 has no -bed option
+# (TOGA2 then silently runs without SpliceAI). So TOGA2's own bin/bigWigToWig (UCSC v489, fixed by the TOGA2 tag) is
+# kept; it needs libmariadb/FreeType/libpng (Ubuntu) and OpenSSL 1.1 + GNU libiconv (conda-forge, separate small
+# environment used only through a wrapper script).
+# Build (Mac VM):  apptainer build --fakeroot tools/images/toga2.sif workflows/containers/toga2.def
+#   (scripts/fetch_containers.sh does this and tests the result)
+
+%labels
+    Description TOGA2 v2.0.12 with patched CESAR2, for the C. rhombifer annotation project
+    TOGA2_version v2.0.12
+
+%environment
+    export PATH=/opt/conda/envs/toga2/bin:/opt/TOGA2:/opt/TOGA2/bin:/opt/TOGA2/bin/prank:$PATH
+    export JAVA_HOME=/opt/conda/envs/toga2/lib/jvm
+    export TOGA2_DIR=/opt/TOGA2
+    # Nextflow's own jar comes with the conda package: never try to download a newer one
+    export NXF_OFFLINE=true
+    export PYTHONNOUSERSITE=1
+
+# bash, not the default /bin/sh (dash): the script uses 'set -o pipefail'
+%post -c /bin/bash
+    set -euo pipefail
+    apt-get update
+    apt-get install -y --no-install-recommends build-essential git ca-certificates curl \
+        libmariadb3 libfreetype6 libpng16-16t64  # libraries of TOGA2's bigWigToWig (see the top)
+    rm -rf /var/lib/apt/lists/*
+
+    # Build and run tools (TOGA2's assets/venv/conda.yaml, versions as tested on the Mac 2026-12-08)
+    mamba create -y -n toga2 -c conda-forge -c bioconda \
+        python=3.12 nextflow=26.10.7 "rust>=1.90" pip \
+        ucsc-twobittofa=482 ucsc-fatotwobit=482 ucsc-wigtobigwig=482 \
+        ucsc-bigbedtobed=482 ucsc-bedtobigbed=482 ucsc-ixixx=482
+    # OpenSSL 1.1 and GNU libiconv for TOGA2's bigWigToWig only (Ubuntu 24.04 has neither); not on any PATH
+    mamba create -y -n ucsc_libs -c conda-forge openssl=1.1.1w libiconv=1.18
+    mamba clean -a -y
+    export PATH=/opt/conda/envs/toga2/bin:$PATH
+    export JAVA_HOME=/opt/conda/envs/toga2/lib/jvm
+
+    git clone --branch v2.0.12 --recurse-submodules https://github.com/hillerlab/TOGA2.git /opt/TOGA2
+    cd /opt/TOGA2
+    git describe --tags
+    # 'maturin develop' (postoga) installs into the active environment, which it finds through CONDA_PREFIX
+    export CONDA_PREFIX=/opt/conda/envs/toga2
+
+    # 'importlib' in TOGA2's requirements is an old PyPI backport of a Python 3 built-in; it does not install
+    grep -v -x "importlib" assets/requirements/requirements.txt > /tmp/requirements.txt
+    python -m pip install --no-cache-dir -r /tmp/requirements.txt
+
+    # UCSC tools from conda instead of 'make install_binaries' (same 482 versions as the Mac run), except
+    # bigWigToWig: TOGA2's own v489 binary, run through a wrapper that adds the ucsc_libs libraries (see the top)
+    mkdir -p bin
+    for tool in twoBitToFa faToTwoBit wigToBigWig bigBedToBed bedToBigBed ixIxx; do
+        ln -sf /opt/conda/envs/toga2/bin/$tool bin/$tool
+    done
+    echo "729c2babd25ff2d037ca8c2096a0f3fcbd8e33febd8ec2898a94970e07449601  bin/bigWigToWig" | sha256sum -c -
+    mv bin/bigWigToWig bin/bigWigToWig.ucsc489
+    chmod a+rx bin/bigWigToWig.ucsc489
+    printf '%s\n' '#!/bin/sh' \
+        'LD_LIBRARY_PATH=/opt/conda/envs/ucsc_libs/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} exec /opt/TOGA2/bin/bigWigToWig.ucsc489 "$@"' \
+        > bin/bigWigToWig
+    chmod a+rx bin/bigWigToWig
+    # every library found, and the -bed option there
+    LD_LIBRARY_PATH=/opt/conda/envs/ucsc_libs/lib ldd bin/bigWigToWig.ucsc489 > /tmp/bigwigtowig_ldd.txt
+    if grep "not found" /tmp/bigwigtowig_ldd.txt; then echo "bigWigToWig: libraries missing"; exit 1; fi
+    bin/bigWigToWig > /tmp/bigwigtowig_usage.txt 2>&1 || true
+    grep -q -- "-bed=" /tmp/bigwigtowig_usage.txt
+
+    make chmod build_c
+
+    # CESAR2 patch: the profile path is built in a 256-byte buffer; long project paths overflow it (macOS: crash,
+    # Linux: possible silent memory corruption). Limit raised to 1024 and the four writes bounded.
+    cesar_src=/opt/TOGA2/CESAR2.0/src
+    perl -pi -e 's/#define PROFILE_FILENAME_LENGTH 256/#define PROFILE_FILENAME_LENGTH 1024/' $cesar_src/Profile.h
+    perl -pi -e 's/sprintf\((fileInsideBinaryLocation|pathInsideBinaryLocation), /snprintf($1, PROFILE_FILENAME_LENGTH, /' \
+        $cesar_src/Cesar.c  # (one long pattern; same as in the tested Mac install)
+    grep -q "#define PROFILE_FILENAME_LENGTH 1024" $cesar_src/Profile.h
+    test "$(grep -c 'snprintf([a-zA-Z]*BinaryLocation, PROFILE_FILENAME_LENGTH' $cesar_src/Cesar.c)" -eq 4
+    rm -f $cesar_src/*.o
+    make -C CESAR2.0
+    # (help output saved first: cesar's exit code after --help is not documented, and pipefail would see it)
+    CESAR2.0/cesar --help > /tmp/cesar_help.txt 2>&1 || true
+    grep -q "^Cesar" /tmp/cesar_help.txt
+
+    make build_cython build_rust install_postoga train_models
+
+    # PRANK and IQ-TREE 2: gene-tree orthology resolution; TOGA2 refuses to start without PRANK. Same sources as
+    # TOGA2's 'make install_third_party' (run in the tested Mac install), but fixed: PRANK at the commit the Mac
+    # install got (v.250331, 2025-11-17), IQ-TREE 2.4.0 checked against the Mac copy's sha256.
+    git clone https://github.com/alejandrogzi/prank-msa.git bin/prank
+    git -C bin/prank checkout 8f129f550544d147c02e6b0a279d9abd4bed3992
+    make -C bin/prank/src
+    mv bin/prank/src/prank bin/prank/prank
+    curl -fsSL -o /tmp/iqtree.tar.gz \
+        https://github.com/iqtree/iqtree2/releases/download/v2.4.0/iqtree-2.4.0-Linux-intel.tar.gz
+    tar -xzf /tmp/iqtree.tar.gz -C /tmp
+    mv /tmp/iqtree-2.4.0-Linux-intel/bin/iqtree2 bin/iqtree2
+    rm -rf /tmp/iqtree.tar.gz /tmp/iqtree-2.4.0-Linux-intel
+    echo "9c156d6715e4d07e4e0d2c7b3a5b71f9c732b1743811ad42be0140fb77a925c6  bin/iqtree2" | sha256sum -c -
+
+    # Everything is built: the container is read-only at run time
+    chmod -R a+rX /opt/TOGA2
+
+%test
+    set -e
+    export PATH=/opt/conda/envs/toga2/bin:/opt/TOGA2:/opt/TOGA2/bin:/opt/TOGA2/bin/prank:$PATH
+    test -x /opt/TOGA2/bin/prank/prank
+    iqtree2 --version 2>&1 | grep -q "IQ-TREE"
+    /opt/TOGA2/CESAR2.0/cesar --help 2>&1 | grep -q "^Cesar"
+    # TOGA2 reads SpliceAI tracks with 'bigWigToWig -bed=' in a pipe that hides its errors: check the option exists
+    bigWigToWig 2>&1 | grep -q -- "-bed="
+    python /opt/TOGA2/toga2.py --help > /dev/null
+    # Nextflow needs a writable home folder (default ~/.nextflow is not writable during a rootless build)
+    NXF_HOME="$(mktemp -d -p /tmp)" nextflow -version > /dev/null

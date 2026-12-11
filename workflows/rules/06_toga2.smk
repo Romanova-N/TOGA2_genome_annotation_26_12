@@ -1,69 +1,126 @@
 # Step 06: TOGA2 per reference. First SpliceAI splice-site predictions for the query (toga2.py spliceai, once), then
 # toga2.py run with each reference: C. siamensis = setting S1; alligator = intermediate input for S2 (step 07).
 # Inputs: step 04 (2bit files, prepare-input files incl. reference-specific CESAR2 profiles), step 05 (chains).
-# TOGA2 runs its parallel jobs through Nextflow: 'local' (Mac) or 'slurm' (server), set in config/params.yaml
-# (toga2.executor). With 'local', a small Nextflow configuration caps them at the Mac budget (threads, memory).
+# TOGA2 runs in its container with Nextflow's local executor: on the server each TOGA2 command is one SLURM job on
+# one node (toga2.threads_full / mem_gb_full), on the Mac VM it gets the local budget. Small Nextflow settings files
+# cap TOGA2's parallel jobs at exactly that job's CPUs and memory.
 # Tool parameters are TOGA2 defaults unless config/params.yaml says otherwise.
+# SpliceAI checks (TOGA2 hides failures to read the tracks; docs/notes.md 2026-12-09): before the TOGA2 runs, the tracks
+# are read the way TOGA2 reads them (full data: stops if that fails); after each run, the splice sites in TOGA2's exon
+# table are counted by SpliceAI probability (results/tables/<dataset>/06_*_spliceai_*.tsv).
 
 SPLICEAI_TRACKS = ["spliceAiDonorPlus", "spliceAiDonorMinus", "spliceAiAcceptorPlus", "spliceAiAcceptorMinus"]
-TOGA2_LOCAL = config["toga2"]["executor"] == "local"
+if DATASET == "mock":
+    TOGA2_THREADS = config["resources"]["local"]["threads"]
+    TOGA2_MEM_GB = config["resources"]["local"]["mem_mb"] // 1000
+else:
+    TOGA2_THREADS = config["toga2"]["threads_full"]
+    TOGA2_MEM_GB = config["toga2"]["mem_gb_full"]
 
 
 rule step06:
     input:
         [f"{OUT}/06_{g}_toga2/query_annotation.bed" for g in REFERENCES],
+        [f"{TABLES}/06_{g}_spliceai_support.tsv" for g in REFERENCES],
+
+
+rule toga2_nextflow_config:
+    """Nextflow settings for TOGA2's parallel steps (toga2.py run): one file per step, as TOGA2 expects in
+    --nextflow_config_dir. Each caps the whole step at the CPUs and memory of the TOGA2 job."""
+    output:
+        directory(f"{OUT}/06_toga2_nextflow_config"),
+    params:
+        bins=config["toga2"]["memory_bins"].split(","),
+        hours=config["toga2"]["max_parallel_time_h"],
+    run:
+        folder = Path(output[0])
+        folder.mkdir(parents=True)
+        # memory per job: TOGA2's own values (3 GB for preprocessing/orthology, the bin cap for alignment)
+        job_settings = {"preprocessing": (3, 1), "orthology": (3, 1)}
+        job_settings |= {f"alignment_{b}": (int(b), 1) for b in params.bins}
+        for step, (memory, cpus) in job_settings.items():
+            (folder / f"{step}.config").write_text(
+                "process.executor = 'local'\n"
+                f"process.memory = '{memory} GB'\n"
+                f"process.cpus = {cpus}\n"
+                f"process.time = '{params.hours}h'\n"
+                f"executor.cpus = {TOGA2_THREADS}\n"
+                f"executor.memory = '{TOGA2_MEM_GB} GB'\n"
+            )
+
+
+# TOGA2 container with the TensorFlow threads per SpliceAI job (each job is one Nextflow task). Not a rule param:
+# Snakemake would rerun the rule whenever the command text changes (e.g. other bind folders on another machine).
+TOGA2_SPLICEAI = container(
+    "toga2",
+    {
+        "NXF_HOME": TOOLS_DIR / "nextflow_home",
+        "TF_NUM_INTRAOP_THREADS": config["spliceai"]["tensorflow_threads"],
+        "TF_NUM_INTEROP_THREADS": 1,
+    },
+)
 
 
 rule toga2_spliceai:
     input:
-        f"{OUT}/04_{QUERY}.2bit",
+        twobit=f"{OUT}/04_{QUERY}.2bit",
     output:
         [f"{OUT}/06_{QUERY}_spliceai/{track}.bw" for track in SPLICEAI_TRACKS],
     params:
         folder=f"{OUT}/06_{QUERY}_spliceai",
         jobs=config["spliceai"][f"jobs_{DATASET}"],
         memory=config["spliceai"][f"memory_limit_gb_{DATASET}"],
-        tf_threads=config["spliceai"]["tensorflow_threads"],
-        executor=config["toga2"]["executor"],
-        queue=config["toga2"]["cluster_queue"],
         guard=heavy_guard("toga2_spliceai"),
     log:
         f"{LOGS}/06_{QUERY}_toga2_spliceai.log",
-    threads: 8
+    threads: TOGA2_THREADS
     resources:
-        mem_mb=8000,
-        runtime=4 * 60 if DATASET == "mock" else 5 * 24 * 60,
+        mem_mb=TOGA2_MEM_GB * 1000,
+        runtime=4 * 60 if DATASET == "mock" else 24 * 60,
+        slurm_partition=config["server"]["partition_node"],
     shell:
-        # TF_NUM_*_THREADS: CPU threads per SpliceAI (TensorFlow) job; each job is one Nextflow task
-        "{params.guard}({TOGA2_ENV} export TF_NUM_INTRAOP_THREADS={params.tf_threads} TF_NUM_INTEROP_THREADS=1;"
-        " python {TOOLS[TOGA2_DIR]}/toga2.py spliceai --query_2bit {input} -o {params.folder}"
-        " -j {params.jobs} --memory_limit {params.memory} -s {params.executor} -q {params.queue}) > {log} 2>&1"
+        # No -nc here: with a config file but no --nextflow_exec_script, toga2.py spliceai (2.0.12) starts
+        # 'nextflow None' and no job runs (mock, 2026-12-09). Its own config (local executor, 1 CPU and
+        # --memory_limit per job) is used; Nextflow's local executor stays within the job's CPUs and memory.
+        "{params.guard}({TOGA2_SPLICEAI} {TOGA2_PY} spliceai --query_2bit {input.twobit} -o {params.folder}"
+        " -j {params.jobs} --memory_limit {params.memory} -s local) > {log} 2>&1"
 
 
-rule toga2_nextflow_local_config:
-    """Nextflow settings for TOGA2's parallel steps on the Mac: one config file per step, as TOGA2 expects in
-    --nextflow_config_dir; each caps the whole step at the local budget (threads, memory)."""
+rule toga2_spliceai_check:
+    """Before TOGA2: can TOGA2 read the SpliceAI tracks (it hides read failures)? Full data: stops if not."""
+    input:
+        tracks=rules.toga2_spliceai.output,
+        sizes=f"{OUT}/07_{QUERY}_sequence_sizes.tsv",
     output:
-        directory(f"{OUT}/06_toga2_nextflow_local_config"),
+        f"{TABLES}/06_{QUERY}_spliceai_track_check.tsv",
     params:
-        bins=config["toga2"]["memory_bins"].split(","),
-        cpus=config["resources"]["local"]["threads"],
-        memory_gb=config["resources"]["local"]["mem_mb"] // 1000,
-        hours=config["toga2"]["max_parallel_time_h"],
-    run:
-        folder = Path(output[0])
-        folder.mkdir(parents=True)
-        # memory per job: TOGA2's own values (3 GB for preprocessing/orthology, the bin cap for alignment)
-        job_memory = {"preprocessing": 3, "orthology": 3} | {f"alignment_{b}": int(b) for b in params.bins}
-        for step, memory in job_memory.items():
-            (folder / f"{step}.config").write_text(
-                "process.executor = 'local'\n"
-                f"process.memory = '{memory} GB'\n"
-                "process.cpus = 1\n"
-                f"process.time = '{params.hours}h'\n"
-                f"executor.cpus = {params.cpus}\n"
-                f"executor.memory = '{params.memory_gb} GB'\n"
-            )
+        folder=f"{OUT}/06_{QUERY}_spliceai",
+        n_sequences=config["spliceai"]["check_sequences"],
+        min_prob=config["spliceai"]["check_min_prob"],
+        stop="--stop-if-unreadable" if DATASET == "full" else "",
+    resources:
+        mem_mb=4000,
+        runtime=60,
+    shell:
+        "python scripts/06_check_spliceai_tracks.py --dataset {DATASET} --spliceai-dir {params.folder}"
+        " --sizes {input.sizes} --n-sequences {params.n_sequences} --min-prob {params.min_prob}"
+        " --bigwigtowig \"{TOGA2} bigWigToWig\" --out-table {output} {params.stop}"
+
+
+rule toga2_spliceai_support:
+    """After TOGA2: how many splice sites in its exon table carry a SpliceAI probability (0 = SpliceAI not used)."""
+    input:
+        f"{OUT}/06_{{reference}}_toga2/meta/exon_meta.tsv.gz",
+    output:
+        f"{TABLES}/06_{{reference}}_spliceai_support.tsv",
+    wildcard_constraints:
+        reference="|".join(REFERENCES),
+    resources:
+        mem_mb=4000,
+        runtime=30,
+    shell:
+        "python scripts/06_spliceai_support.py --dataset {DATASET} --reference {wildcards.reference}"
+        " --exon-meta {input} --out-table {output}"
 
 
 rule toga2_run:
@@ -76,7 +133,8 @@ rule toga2_run:
         u12=f"{OUT}/04_{{reference}}_toga2_input/toga.U12introns.bed",
         profiles=f"{OUT}/04_{{reference}}_toga2_input/CESAR2.0_profiles",
         spliceai=rules.toga2_spliceai.output,
-        nextflow_config=rules.toga2_nextflow_local_config.output if TOGA2_LOCAL else [],
+        spliceai_check=rules.toga2_spliceai_check.output,
+        nextflow_config=rules.toga2_nextflow_config.output[0],
     output:
         bed=f"{OUT}/06_{{reference}}_toga2/query_annotation.bed",
         genes=f"{OUT}/06_{{reference}}_toga2/query_genes.tsv",
@@ -92,34 +150,38 @@ rule toga2_run:
         # absolute paths throughout: CESAR (run by TOGA2) reads the profiles relative to its own folder otherwise
         abs=lambda wildcards, input: {
             key: os.path.abspath(input[key])
-            for key in ["ref_2bit", "query_2bit", "chains", "transcripts", "isoforms", "u12", "profiles"]
+            for key in ["ref_2bit", "query_2bit", "chains", "transcripts", "isoforms", "u12", "profiles",
+                        "nextflow_config"]
         },
         folder=f"{OUT}/06_{{reference}}_toga2",
         spliceai_folder=lambda wildcards: os.path.abspath(f"{OUT}/06_{QUERY}_spliceai"),
-        executor=config["toga2"]["executor"],
-        queue=config["toga2"]["cluster_queue"],
-        nextflow_config=lambda wildcards, input: f"-nc {os.path.abspath(input.nextflow_config[0])}" if TOGA2_LOCAL else "",
         min_chain_score=config["toga2"]["min_chain_score"],
         min_orthologous_score=config["toga2"]["min_orthologous_chain_score"],
         bins=config["toga2"]["memory_bins"],
         jobs_per_bin=config["toga2"]["jobs_per_bin"],
         cesar_memory=config["toga2"]["cesar_memory_limit_gb"],
         hours=config["toga2"]["max_parallel_time_h"],
+        # non-canonical U12 acceptors: the equiprobable profile from prepare-input (TOGA2 developers since v2.0.8)
+        u12_acceptor=lambda wildcards, input: os.path.abspath(
+            f"{input.profiles}/{config['toga2']['cesar_non_canon_u12_acceptor']}"
+        ),
         project=lambda wildcards: f"{wildcards.reference.split('_')[0]}_{DATASET}",
         guard=heavy_guard("toga2_run"),
     log:
         f"{LOGS}/06_{{reference}}_toga2_run.log",
-    threads: 4
+    threads: TOGA2_THREADS
     resources:
-        mem_mb=16000,
-        runtime=12 * 60 if DATASET == "mock" else 7 * 24 * 60,
+        mem_mb=TOGA2_MEM_GB * 1000,
+        runtime=12 * 60 if DATASET == "mock" else 24 * 60,
+        slurm_partition=config["server"]["partition_node"],
     shell:
         # --local_tmp: temporary files inside the output folder, not in $TMPDIR (small on cluster nodes)
-        "{params.guard}({TOGA2_ENV} python {TOOLS[TOGA2_DIR]}/toga2.py run"
+        "{params.guard}({TOGA2} {TOGA2_PY} run"
         " --ref_2bit {params.abs[ref_2bit]} --query_2bit {params.abs[query_2bit]} --chain_file {params.abs[chains]}"
         " --ref_annotation {params.abs[transcripts]} -i {params.abs[isoforms]} -u12 {params.abs[u12]}"
-        " --cesar_profile_dir {params.abs[profiles]} -sai {params.spliceai_folder}"
+        " --cesar_profile_dir {params.abs[profiles]} --cesar_non_canon_u12_acceptor {params.u12_acceptor}"
+        " -sai {params.spliceai_folder}"
         " -mcs {params.min_chain_score} -minscore {params.min_orthologous_score}"
         " -b {params.bins} -jb {params.jobs_per_bin} -ml {params.cesar_memory} -max_t {params.hours}"
-        " -c {params.executor} -q {params.queue} {params.nextflow_config}"
+        " -c local -nc {params.abs[nextflow_config]}"
         " -o {params.folder} -name {params.project} --local_tmp -v) > {log} 2>&1"

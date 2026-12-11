@@ -1,109 +1,144 @@
-# Running the workflow on the server
+# Running the workflow: Mac VM (mock data) and server (PDC Dardel)
 
-For the project owner, after the server migration. Everything below was tested on the Mac with the mock data,
-except what is marked **untested** (SLURM, FCS-GX, Linux). Measured mock times are in `docs/resources.md`.
+For the project owner. Every tool of steps 02–08 runs in an Apptainer container (`config/containers.yaml`).
+The Mac runs the workflow inside a Linux VM; the server runs it with SLURM. Status of each check:
+`HANDOFF.md` ("Environment and verification").
 
-## 1. One-time setup
+## 1. Mac: Lima VM
+
+One-time VM (Ubuntu arm64 with Apptainer; amd64 images run through Rosetta). It mounts only three folders, at the
+same paths as on the Mac: the project folder (writable), `~/Server/ref_sequences` and `~/Server/databases`
+(read-only); it does not see the rest of the Mac home (e.g. `~/.ssh`).
 
 ```bash
-git clone <repository> && cd TOGA2_genome_annotation_26_12
-# ~/refs.env (see config/refs.example.env): CRHOM_GENOME_FA, BUSCO_DOWNLOADS_DIR, OMAMER_DB, FCS_GX_DB_DIR,
-# TOGA2_DIR, MAKE_LASTZ_CHAINS_DIR
-bash scripts/install_tools.sh                # environments croc_toga2, croc_toga2_tool, croc_lastz_chains;
-                                             # TOGA2 v2.0.12, make_lastz_chains v2.0.9 + their test runs
-                                             # and two patches (make_lastz_chains masking, CESAR path length).
-                                             # Installed before 2026-12-09? Run it again: it skips the clones
-                                             # and applies the patches.
-bash scripts/download_data.sh                # references, comparison annotations, BUSCO lineage, LUCA.h5
+limactl create --name=apptainer --cpus=10 --memory=24 --disk=100 --vm-type=vz --rosetta \
+    --mount-only <project folder>:w --mount-only <Mac home>/Server/ref_sequences \
+    --mount-only <Mac home>/Server/databases template:apptainer
+limactl start apptainer
+```
+
+`refs.env` is `~/Server/ref_sequences/refs.env` (`~/refs.env` on the Mac links to it) and uses full paths only,
+because the VM's home folder (`/home/<user>.linux`) differs from the Mac's. That home holds Miniforge,
+`~/.etetoolkit` (OMArk taxonomy) and Apptainer's cache.
+
+```bash
+limactl shell apptainer                      # all commands below run inside the VM
+# once: Miniforge (Linux arm64) in the VM home, then the main environment
+curl -L -o miniforge.sh https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-aarch64.sh
+bash miniforge.sh -b -p ~/miniforge3 && ~/miniforge3/bin/mamba shell init -s bash && exec bash
+cd <project folder> && mamba env create -f environment.yml
+# every session
 mamba activate croc_toga2
+export REFS_ENV=<Mac home>/Server/ref_sequences/refs.env
+bash scripts/fetch_containers.sh             # once: images as .sif, builds TOGA2, runs the tools' test data
+bash scripts/run_workflow.sh step10 mock step06 step08   # mock run, steps 04-08 + 10 (no step 02/03 on mock)
+```
+
+From a Mac terminal without entering the VM (`.bashrc` is not read then, so give both settings explicitly):
+`limactl shell apptainer env REFS_ENV=<Mac home>/Server/ref_sequences/refs.env bash -c
+'export PATH=$HOME/miniforge3/envs/croc_toga2/bin:$PATH; cd <project folder> && bash scripts/run_workflow.sh ...'`
+
+The VM budget is 10 CPUs / 24 GB (`config/params.yaml`, `resources.local`). Full data is refused in the VM.
+
+## 2. Server: one-time setup (Dardel)
+
+```bash
+git clone <repository> && cd TOGA2_genome_annotation_26_12_containers
+module load PDC/<version> apptainer          # needed in every session (also inside tmux)
+mamba env create -f environment.yml && mamba activate croc_toga2
+# ~/refs.env (see config/refs.example.env): CRHOM_GENOME_FA, BUSCO_DOWNLOADS_DIR, OMAMER_DB, FCS_GX_DB_DIR,
+# CONTAINER_IMAGES_DIR (on /cfs/klemming, ~15 GB), APPTAINER_EXTRA_BINDS=/cfs/klemming, SLURM_ACCOUNT
+bash scripts/download_data.sh                # references, comparison annotations, BUSCO lineage, LUCA.h5
+# images: Dardel cannot run SIF files, only sandbox folders. Copy toga2.sif built on the Mac VM, then:
+bash scripts/fetch_containers.sh --format sandbox --toga2-sif <copied toga2.sif>
 ```
 
 Also needed once:
 
-- **FCS-GX database** (~470 GiB; only for step 02). Download it into `$FCS_GX_DB_DIR` with the tool's own
-  download program, which ships with the FCS-GX environment that Snakemake builds:
-  ```bash
-  snakemake -s workflows/Snakefile step02 --conda-create-envs-only --config dataset=mock
-  # then, with that environment's bin/ on PATH (folder name in .snakemake/conda/, the one with run_gx.py):
-  sync_files.py get --mft https://ftp.ncbi.nlm.nih.gov/genomes/TOOLS/FCS/database/latest/all.manifest --dir "$FCS_GX_DB_DIR"
-  ```
-  Rerunning the same command resumes and checks the files. FCS-GX reads the database fastest from `/dev/shm` or
-  local disk on the big-memory node (FCS-GX docs).
-- **NCBI taxonomy for OMArk**: on its first run OMArk (through the ete3 library) downloads the current NCBI
-  taxonomy dump into `~/.etetoolkit/` (needs internet once, ~1 min). If compute nodes have no internet, run the
-  mock step 08 once on a node that has it (or the login node) before the full run.
-- **SLURM settings**: in `workflows/profiles/slurm/config.yaml` set `slurm_partition` / `slurm_account` if your
-  cluster needs them. In `config/params.yaml` set `chains.cluster_queue` and `toga2.cluster_queue` to the
-  partition for the many small jobs that make_lastz_chains and TOGA2 submit themselves (TOGA2's default `batch`
-  probably does not exist on the new server). `executor: auto` already means slurm on Linux.
+- **FCS-GX database** (~470 GiB; only step 02), with the download program in the FCS-GX image (**untested**):
+  `apptainer exec --bind "$FCS_GX_DB_DIR" <images>/fcs_gx sync_files.py get --mft
+  https://ftp.ncbi.nlm.nih.gov/genomes/TOOLS/FCS/database/latest/all.manifest --dir "$FCS_GX_DB_DIR"`.
+  Rerunning resumes and checks the files.
+- **NCBI taxonomy for OMArk**: rule `omark_taxonomy` downloads it once (needs internet where it runs). If compute
+  nodes have no internet, run the mock step 08 first from a node that has it.
+- **SLURM settings** (to confirm for Dardel): partitions in `config/params.yaml` (`server`, `chains.cluster_queue`)
+  and `workflows/profiles/slurm/config.yaml`; `slurm_account` there if Snakemake cannot find the account itself.
 
-## 2. Mock run on the server first
+## 3. Mock run on the server first
 
-Checks the installation end to end in ~2–3 h (Mac timings in `docs/resources.md`). Run inside `tmux` or `screen`:
-Snakemake must keep running while its SLURM jobs run.
+Checks the setup end to end in a few hours. Run inside `tmux`: Snakemake (and the make_lastz_chains Nextflow
+head process, a light local job) must keep running while the SLURM jobs run.
 
 ```bash
 tmux new -s croc
-bash scripts/run_workflow.sh step08 mock     # steps 04-08 (01 too if asked), no questions for mock data
-bash scripts/run_workflow.sh step02 mock     # FCS-GX on the mock query: tests the database and big-memory node
+module load PDC/<version> apptainer && mamba activate croc_toga2
+bash scripts/run_workflow.sh step10 mock step06 step08
 ```
 
-## 3. Full run
+Step 02 (FCS-GX) runs on the full data only (owner, 2026-12-09); step 03 is not run at all (existing soft-masking
+kept).
 
-Every command first prints the jobs it would run. If heavy jobs are among them, it lists them with rough
-resource needs and asks `Start these heavy jobs? [y/N]`; anything but `y` stops. Without a terminal
-(e.g. inside `sbatch`) it never starts them.
+## 4. Full run
+
+Every command first prints the jobs it would run. If heavy jobs are among them, it lists them and asks
+`Start these heavy jobs? [y/N]`; anything but `y` stops. Without a terminal (e.g. inside `sbatch`) it never
+starts them.
 
 | Order | Command | Heavy jobs (asks first) | Rough need (full data) |
 |---|---|---|---|
 | 1 | `bash scripts/run_workflow.sh step01 full` | – | minutes |
 | 2 | `bash scripts/run_workflow.sh step02 full` | FCS-GX | 48 CPUs, 512 GiB node, ≤ 1 h |
 | – | **owner reviews** `logs/full/02_fcs_gx_summary_*_report.md` and decides on cleaning | | |
-| 3 | `bash scripts/run_workflow.sh step05 full` | LASTZ chains ×2 | thousands of SLURM jobs; days |
-| 4 | `bash scripts/run_workflow.sh step06 full` | SpliceAI, TOGA2 run ×2 | hundreds of SLURM jobs; days |
+| 3 | `bash scripts/run_workflow.sh step05 full` | LASTZ chains ×2 | ~1,000–3,000 small SLURM jobs; 0.5–3 days |
+| 4 | `bash scripts/run_workflow.sh step06 full` | SpliceAI, TOGA2 run ×2 | one whole-node job each; ≤ 24 h each |
 | 5 | `bash scripts/run_workflow.sh step07 full` | – | < 1 h |
 | 6 | `bash scripts/run_workflow.sh step08 full` | – | hours (BUSCO genome mode longest) |
+| 7 | `bash scripts/run_workflow.sh step10 full` | – | minutes |
+
+Step 06 checks SpliceAI twice: before the TOGA2 runs it reads the SpliceAI tracks the way TOGA2 does and **stops**
+if TOGA2 could not read them (`logs/full/06_check_spliceai_tracks_*_report.md`); after each run it counts the splice
+sites with SpliceAI support (`results/tables/full/06_*_spliceai_support.tsv`; 0 = SpliceAI not used).
 
 Step 04 runs automatically as part of step 05. Step 03 (repeat masking) is not run on the full data (decision
-2026-12-08); its code would ask first as well.
+2026-12-08).
 
-**If FCS-GX finds contamination that you decide to remove**, the later steps must use the cleaned assembly: tell
-the agent which actions to apply; a cleaning rule is not written yet (open question).
+**If FCS-GX finds contamination that you decide to remove**, the later steps must use the cleaned assembly: a
+cleaning rule is not written yet (open question).
 
 ### Interruptions
 
-Rerun the same command: Snakemake starts unfinished jobs again (`rerun-incomplete` in the profile). A long
-job that was interrupted starts from its beginning (make_lastz_chains, TOGA2 and RepeatModeler have their own
-resume options, not automated here; ask the agent if a multi-day job breaks near its end).
+Rerun the same command. make_lastz_chains continues where it stopped (Nextflow `-resume`); other interrupted jobs
+start again from their beginning.
 
 ### Where results appear
 
 - Reports for each step: `logs/full/NN_*_report.md`; tool logs: `logs/full/NN_*.log`
 - TOGA2 settings: S1 = `data/interim/full/06_csia_Csi_T2T_1.0_toga2/`, S2 = `data/interim/full/07_S2_integrated/`
 - QC table: `results/tables/full/08_annotation_qc.tsv`; summary notebook: `notebooks/09_summary.ipynb`
+- Final annotation files with NCBI sequence names (step 10): `data/processed/full/10_S1_ncbi_names/`,
+  `data/processed/full/10_S2_ncbi_names/` (BED, GTF, pseudogenes, inactivating mutations; proteins and gene tables
+  stay in the TOGA2 folders above, they contain no sequence names)
 
-## 4. Resources Snakemake requests per job (SLURM)
+## 5. Resources Snakemake requests per job (SLURM)
 
-From the rules (`threads`, `mem_mb`, `runtime`); the jobs that make_lastz_chains and TOGA2 submit themselves get
-their resources from those tools (TOGA2: 3–15 GB per CESAR job by memory class; chains: 16 GB for chaining).
+From the rules (`threads`, `mem_mb`, `runtime`, `slurm_partition`). make_lastz_chains submits its own jobs
+(1–16 CPUs, 24–80 GB as the pipeline asks, capped by `chains.task_limits_full`).
 
-| Rule | CPUs | Memory | Time limit (full) |
-|---|---|---|---|
-| fcs_gx | 48 | 512 GiB | 8 h |
-| prepare_query_genome / prepare_reference_genome | 1 | 8 GB | 2 h |
-| toga2_prepare_input | 8 | 8 GB | 4 h |
-| make_lastz_chains (head job; submits its own jobs) | 2 | 20 GB | 10 days |
-| toga2_spliceai (head job; submits its own jobs) | 8 | 8 GB | 5 days |
-| toga2_run (head job; submits its own jobs) | 4 | 16 GB | 7 days |
-| toga2_integrate | 1 | 8 GB | 1 day |
-| busco_proteins | 8 | 8 GB | 12 h |
-| busco_genome | 8 | 16 GB | 3 days |
-| omark | 8 | 20 GB | 12 h |
-| others | 1 | 4 GB | 2 h |
+| Rule | CPUs | Memory | Time limit (full) | Partition |
+|---|---|---|---|---|
+| fcs_gx | 48 | 512 GiB | 8 h | `server.partition_memory` |
+| toga2_spliceai, toga2_run | 128 (`toga2.threads_full`) | 220 GB (`toga2.mem_gb_full`) | 24 h | `server.partition_node` |
+| make_lastz_chains | runs on the login node (Nextflow head) | | | its jobs: `chains.cluster_queue` |
+| toga2_prepare_input | 8 | 8 GB | 4 h | profile default |
+| busco_proteins / busco_genome | 8 | 8 / 16 GB | 12 h / 3 days | profile default |
+| omark | 8 | 20 GB | 12 h | profile default |
+| others | 1 | 4–8 GB | 2 h | profile default |
 
-## 5. Untested (could not be tested on the Mac)
+`busco_genome` asks for 3 days: on Dardel (24 h limit outside `long`) it needs a partition change or a smaller
+limit after the mock run shows its speed.
 
-- The SLURM profile and the SLURM executor of make_lastz_chains / TOGA2 Nextflow jobs.
-- FCS-GX itself (Linux only); only the summary script was tested, on a hand-made example report.
-- The `y` answer of `scripts/run_workflow.sh` (the agent's sandbox has no terminal); the refusal paths are tested.
-- Linux builds of all environments (they solve on linux-64; only `install_tools.sh` checks them by running).
+## 6. Untested
+
+- Everything on Dardel (SLURM profile, sandbox images, partitions, account).
+- FCS-GX itself and its database download (Linux-only, needs the database).
+- The `y` answer of `scripts/run_workflow.sh` (the agent's sandbox has no terminal).

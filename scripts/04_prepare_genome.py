@@ -4,7 +4,8 @@ the GFF3 annotation with the same names.
 Called by the workflow (rule prepare_genome):
     python scripts/04_prepare_genome.py --dataset mock --genome-id ID --fasta in.fa [--gff in.gff]
         --out-2bit ID.2bit --out-names ID_sequence_names.tsv [--out-gff ID_annotation.gff]
-2bit version 0 (plain faToTwoBit): make_lastz_chains v2.0.9 cannot read version 1 ('-long'); genomes < 4 Gb fit.
+        [--fatotwobit "<container prefix> faToTwoBit"]
+2bit version 0 (plain faToTwoBit; genomes < 4 Gb fit), readable by every tool used here.
 Soft-masking (lowercase) is kept in the 2bit file.
 """
 
@@ -30,6 +31,9 @@ def main() -> None:
     parser.add_argument("--out-2bit", required=True, type=Path)
     parser.add_argument("--out-names", required=True, type=Path)
     parser.add_argument("--out-gff", type=Path)
+    parser.add_argument(
+        "--fatotwobit", default="faToTwoBit", help="command that runs faToTwoBit (the workflow: in a container)"
+    )
     args = parser.parse_args()
 
     log, log_path, report_path = start_step_log(f"04_prepare_genome_{args.genome_id}", args.dataset)
@@ -39,7 +43,7 @@ def main() -> None:
         log.info("input %s md5 %s", args.fasta, md5_of(args.fasta))
         renamed_fasta = args.out_2bit.with_suffix(".renamed.fa")
         names = write_renamed_fasta(args.fasta, renamed_fasta)
-        run_command(f"faToTwoBit {renamed_fasta} {args.out_2bit}", log)
+        run_command(f"{args.fatotwobit} {renamed_fasta} {args.out_2bit}", log)
         renamed_fasta.unlink()
         table = pd.DataFrame({"original_name": list(names), "safe_name": list(names.values())})
         table.to_csv(args.out_names, sep="\t", index=False)

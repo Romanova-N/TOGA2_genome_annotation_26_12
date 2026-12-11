@@ -207,7 +207,7 @@ ncbi_folder_url() {
 # ---------------------------------------------------------------------------------------------------------------
 step "read ~/refs.env"
 # shellcheck disable=SC1090
-source "$HOME/refs.env"
+source "${REFS_ENV:-$HOME/refs.env}"
 : "${BUSCO_DOWNLOADS_DIR:?BUSCO_DOWNLOADS_DIR is not set in ~/refs.env}"
 : "${OMAMER_DB:?OMAMER_DB is not set in ~/refs.env}"
 : "${CRHOM_GENOME_FA:?CRHOM_GENOME_FA is not set in ~/refs.env}"

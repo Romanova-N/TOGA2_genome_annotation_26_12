@@ -16,6 +16,9 @@
 /logs/*
 !/logs/.gitkeep
 
+# Container images, the cloned make_lastz_chains pipeline and Nextflow's home (scripts/fetch_containers.sh)
+/tools/
+
 # Notebook HTML exports contain outputs (remove this line to publish them at the end)
 /notebooks/*.html
 

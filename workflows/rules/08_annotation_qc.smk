@@ -5,8 +5,8 @@
 #   3. OMArk (OMAmer search against the OMAmer database, then OMArk)
 #   4. BUSCO genome mode on the query assembly (upper bound for the annotation)
 #   5. one table: results/tables/<dataset>/08_annotation_qc.tsv (scripts/08_qc_summary.py)
-# BUSCO and OMArk environments are built by Snakemake (workflows/envs/). BUSCO runs offline and without usage
-# statistics; OMArk needs the NCBI taxonomy once (rule omark_taxonomy).
+# BUSCO and OMArk run in their containers. BUSCO runs offline and without usage statistics; OMArk needs the NCBI
+# taxonomy once (rule omark_taxonomy: downloaded on the host, read into ete3's database inside the omark container).
 
 COMPARISONS = genomes_with_role(GENOME_SHEET, "comparison")
 ANNOTATIONS = ["S1", "S2"] + COMPARISONS
@@ -53,11 +53,13 @@ rule prepare_proteome_toga2:
         stats=f"{OUT}/08_{{setting}}_structure.tsv",
     wildcard_constraints:
         setting="S1|S2",
+    params:
+        classes=config["proteome"]["toga2_classes"],
     resources:
         mem_mb=4000,
     shell:
         "python scripts/08_prepare_proteome.py --dataset {DATASET} --annotation-id {wildcards.setting} --kind toga2"
-        " --proteins {input.proteins} --genes {input.genes} --bed {input.bed}"
+        " --proteins {input.proteins} --genes {input.genes} --bed {input.bed} --toga2-classes {params.classes}"
         " --out-faa {output.faa} --out-stats {output.stats}"
 
 
@@ -87,15 +89,13 @@ rule busco_proteins:
         downloads=DATABASES["BUSCO_DOWNLOADS_DIR"],
     log:
         f"{LOGS}/08_{{annotation}}_busco_proteins.log",
-    conda:
-        "../envs/busco.yml"
     threads: 8
     resources:
         mem_mb=8000,
         runtime=60 if DATASET == "mock" else 12 * 60,
     shell:
         # --opt-out-run-stats: BUSCO 6 otherwise sends anonymous usage statistics to its developers at the end
-        "busco -i {input} -m proteins -l {params.lineage} --offline --download_path {params.downloads}"
+        "{BUSCO} busco -i {input} -m proteins -l {params.lineage} --offline --download_path {params.downloads}"
         " --opt-out-run-stats -o {wildcards.annotation}"
         " --out_path {params.out_path} -c {threads} -f > {log} 2>&1"
 
@@ -112,8 +112,6 @@ rule busco_genome:
         name=f"{QUERY}_genome",
     log:
         f"{LOGS}/08_{QUERY}_busco_genome.log",
-    conda:
-        "../envs/busco.yml"
     threads: 8
     resources:
         mem_mb=16000,
@@ -123,7 +121,7 @@ rule busco_genome:
         "mkdir -p {params.out_path}; input={input};"
         " if [[ {input} == *.gz ]]; then gzip -dc {input} > {params.out_path}/{params.name}.fa;"
         " input={params.out_path}/{params.name}.fa; fi;"
-        " busco -i $input -m genome -l {params.lineage} --offline --download_path {params.downloads}"
+        " {BUSCO} busco -i $input -m genome -l {params.lineage} --offline --download_path {params.downloads}"
         " --opt-out-run-stats -o {params.name}"
         " --out_path {params.out_path} -c {threads} -f > {log} 2>&1;"
         " status=$?; rm -f {params.out_path}/{params.name}.fa; exit $status"
@@ -142,8 +140,6 @@ rule omark_taxonomy:
         ready=lambda wildcards, output: os.path.abspath(output[0]),
     log:
         f"{LOGS}/08_omark_taxonomy.log",
-    conda:
-        "../envs/omark.yml"
     resources:
         mem_mb=4000,
     shell:
@@ -157,7 +153,7 @@ rule omark_taxonomy:
         " && (python -c \"$check\" || curl -sS --retry 10 --retry-all-errors --retry-delay 10 -C -"
         " -o ncbi_taxdump.tar.gz {params.url})"
         " && python -c \"$check\""
-        " && python -c 'import ete3; ete3.NCBITaxa(taxdump_file=\"ncbi_taxdump.tar.gz\")'"
+        " && {OMARK} python -c 'import ete3; ete3.NCBITaxa(taxdump_file=\"ncbi_taxdump.tar.gz\")'"
         " && echo \"NCBI taxonomy dump downloaded $(date +%F), md5 $(cat ncbi_taxdump.tar.gz.md5);"
         " ete3 database $HOME/.etetoolkit/taxa.sqlite\" > {params.ready}) > {log} 2>&1"
 
@@ -174,15 +170,14 @@ rule omark:
         folder=f"{OUT}/08_omark/{{annotation}}",
     log:
         f"{LOGS}/08_{{annotation}}_omark.log",
-    conda:
-        "../envs/omark.yml"
     threads: 8
     resources:
         mem_mb=20000,
         runtime=2 * 60 if DATASET == "mock" else 12 * 60,
     shell:
-        "(omamer search --db {params.database} --query {input.proteins} --out {output.search} --nthreads {threads}"
-        " && omark -f {output.search} -d {params.database} -o {params.folder}) > {log} 2>&1"
+        "({OMARK} omamer search --db {params.database} --query {input.proteins} --out {output.search}"
+        " --nthreads {threads}"
+        " && {OMARK} omark -f {output.search} -d {params.database} -o {params.folder}) > {log} 2>&1"
 
 
 rule qc_summary:

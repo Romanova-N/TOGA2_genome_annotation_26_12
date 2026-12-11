@@ -28,16 +28,15 @@ and compare the quality of both annotations with each other and with existing cr
 
 ## Where things run
 
-- **Local (macOS arm64, no containers):** write code and run the full workflow on the mock data with every tool
-  that installs on macOS; FCS-GX (Linux-only) is tested on the server only. Budget: 10 threads, 24 GB RAM.
-- **Server (Linux, SLURM, conda only, no containers):** the user pulls the code from git and runs it,
-  first on the mock data, then on the full data. No AI agent runs on the server.
-- **Conda environments:** all made from hand-written files in git, identically on the Mac and the server.
-  Main project environment `croc_toga2` (`environment.yml`); named tool environments `croc_toga2_tool` and
-  `croc_lastz_chains`, created with the tools themselves by `scripts/install_tools.sh`; per-step environments in
-  `workflows/envs/` (BUSCO, OMArk, RepeatModeler/Masker, AGAT, FCS-GX) built by Snakemake. FCS-GX has no macOS
-  build, so its environment is only ever built on the server. `mamba env export` output is platform-specific and
-  is never used to create an environment on the other machine (see `RULES.md` section 16).
+- **Local (Mac, Lima VM 'apptainer'):** write code on the Mac; run the workflow on the mock data inside the Linux VM
+  (arm64 Ubuntu with Apptainer; the amd64 images run through Rosetta). FCS-GX is tested on the server only.
+  Budget: 10 threads, 24 GB RAM.
+- **Server (SLURM, Apptainer):** the user pulls the code from git and runs it, first on the mock data,
+  then on the full data. Server runs container images only as sandbox folders. No AI agent runs on the server.
+- **Software:** one conda environment `croc_toga2` (`environment.yml`: Snakemake, Nextflow, Python libraries);
+  every tool of steps 02–08 runs in an Apptainer container (`config/containers.yaml`, pinned by digest; TOGA2 image
+  built from `workflows/containers/toga2.def`), fetched and tested by `scripts/fetch_containers.sh`
+  (see `RULES.md` section 16).
 - **Resources:** local runtime estimates (from–to per step) and recommended server CPUs/RAM per tool are in
   `docs/resources.md`; update the estimates with measured times after each local mock run.
 
@@ -59,7 +58,7 @@ and compare the quality of both annotations with each other and with existing cr
 2. Contamination screen with FCS-GX; report only, the user decides on removal before a cleaned assembly is written.
 3. Repeat masking with RepeatModeler + RepeatMasker (soft), only if the step 01 report shows the masking is insufficient.
 4. Reference preparation: download both references, `toga2.py prepare-input` (BED12, isoform file, U12 file), 2bit files.
-5. Whole-genome alignment chains query vs each reference with `make_lastz_chains` v2.0.9 (no containers).
+5. Whole-genome alignment chains query vs each reference with `make_lastz_chains` v3.1.7 (Nextflow pipeline, container).
 6. TOGA2 runs: *C. siamensis* (= setting S1) and *A. mississippiensis* (intermediate, input for S2 only).
 7. TOGA2 integration of both runs = setting S2.
 8. Annotation QC: BUSCO protein mode (`sauropsida_odb10`), OMArk, TOGA2 loss classes, gene structure statistics;
@@ -67,20 +66,21 @@ and compare the quality of both annotations with each other and with existing cr
    7 RefSeq crocodilian proteomes.
 9. Summary table and figures (notebook).
 
-Planned figures (proposal, to confirm when step 09 is written):
+Figures of notebook 09 (list confirmed by the owner 2026-12-11; all proteomes computed the same way, with the same
+BUSCO/OMArk versions and databases):
 
-- BUSCO C/S/D/F/M stacked bars: S1, S2, query assembly (genome mode) and the 7 RefSeq annotations
-- OMArk completeness and consistency stacked bars for the same set
-- TOGA2 loss classes (intact / lost / missing / ...) for S1 and S2
-- Overlap of annotated genes between S1 and S2 (what adding the alligator reference contributes)
-- Gene structure distributions (CDS length, exons per gene) for S1/S2 vs reference annotations
-- Assembly contiguity (contig N50) vs BUSCO completeness for all genomes in the table
-- Step 01–03 summaries: masking per scaffold, FCS-GX hits by taxon, repeat classes (if re-masked)
+- BUSCO C/S/D/F/M: S1, S2, the query assembly (genome mode) and the 7 RefSeq annotations
+- OMArk completeness and consistency for the same proteomes
+- TOGA2 gene classes for S1 and S2
+- Gene structure: length of the longest protein and its coding exons per gene
+- S1 vs S2: which reference run(s) support each S2 gene (what the alligator adds)
+
+Dropped (owner 2026-12-11): NCBI-reported BUSCO values (other BUSCO versions), contig N50 vs BUSCO (needs the
+comparison assemblies), step 02/03 summaries (steps not used).
 
 ## Known limitations of the approach
 
-- TOGA2 projects reference genes: only protein-coding CDS of genes present in the references; no UTRs, ncRNA or
-  lineage-specific genes. Comparisons with RefSeq (EGAP) annotations are therefore not like-for-like.
+- TOGA2 authors report that even so it annotates UTRs from the reference, RNA-seq based UTR annotation is always preferable.
 - The query is fragmented (contig N50 99 kb): many genes span scaffold breaks, which lowers completeness regardless
   of the annotation method. TOGA2 joins a gene's pieces from several scaffolds into one projection (seen on the
   mock data: one gene from 3 scaffolds, BED pieces `$1`–`$3`, one stitched protein).

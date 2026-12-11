@@ -8,15 +8,17 @@
 #   e.g. bash scripts/run_workflow.sh step05 full
 #        bash scripts/run_workflow.sh step08 mock --rerun-triggers mtime
 # Targets: step01 ... step08 (see workflows/Snakefile), or any output file.
-# Profile: workflows/profiles/local on macOS, workflows/profiles/slurm on Linux; PROFILE=<folder> overrides.
-# Full data on macOS is refused (full runs happen on the server only).
+# Runs on Linux with Apptainer: on the Mac inside the Lima VM ('limactl shell apptainer'), on the server after
+# 'module load PDC/<version> apptainer'. Tools run in containers (fetch them once: scripts/fetch_containers.sh).
+# Profile: workflows/profiles/slurm where SLURM is installed (sbatch found), otherwise workflows/profiles/local;
+# PROFILE=<folder> overrides. Full data without SLURM (the Mac VM) is refused: full runs happen on the server only.
 # On the server, run it inside tmux or screen: Snakemake must keep running while its SLURM jobs run (days).
 # The answer is read from the terminal: without one (e.g. inside sbatch) the heavy jobs are not started.
 
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-    sed -n '2,15p' "$0"
+    sed -n '2,17p' "$0"
     exit 1
 fi
 target=$1
@@ -26,8 +28,16 @@ if [[ $dataset != mock && $dataset != full ]]; then
     echo "dataset must be mock or full, not '$dataset'" >&2
     exit 1
 fi
-if [[ $dataset == full && $(uname) == Darwin ]]; then
-    echo "Full-data runs happen on the server only (not on the Mac)." >&2
+if [[ $(uname) == Darwin ]]; then
+    echo "Run this inside the Linux VM: limactl shell apptainer (see docs/server_run_guide.md)." >&2
+    exit 1
+fi
+if ! command -v apptainer > /dev/null; then
+    echo "apptainer not found (server: module load PDC/<version> apptainer)." >&2
+    exit 1
+fi
+if [[ $dataset == full ]] && ! command -v sbatch > /dev/null; then
+    echo "Full-data runs happen on the server only (no SLURM here)." >&2
     exit 1
 fi
 
@@ -35,10 +45,10 @@ project_dir=$(cd "$(dirname "$0")/.." && pwd)
 cd "$project_dir"
 if [[ -n ${PROFILE:-} ]]; then
     profile=$PROFILE
-elif [[ $(uname) == Darwin ]]; then
-    profile=workflows/profiles/local
-else
+elif command -v sbatch > /dev/null; then
     profile=workflows/profiles/slurm
+else
+    profile=workflows/profiles/local
 fi
 
 # heavy rules: the list in the Snakefile (one source)
@@ -47,12 +57,12 @@ heavy_rules=$(grep '^HEAVY_RULES' workflows/Snakefile | grep -o '"[a-z0-9_]*"' |
 # rough needs per heavy job on the full data (docs/resources.md)
 describe() {
     case $1 in
-        fcs_gx) echo "FCS-GX: 48 CPUs, 512 GiB RAM node, ~10 min-1 h" ;;
+        fcs_gx) echo "FCS-GX: 48 CPUs, 512 GiB RAM node (partition server.partition_memory), ~10 min-1 h" ;;
         repeatmodeler) echo "RepeatModeler: 32 CPUs, 64-128 GB, 2-5 days" ;;
         repeatmasker) echo "RepeatMasker: 32 CPUs, 16-32 GB, 0.5-1 day" ;;
-        toga2_spliceai) echo "SpliceAI (TOGA2): up to 500 SLURM jobs x 24 GB, hours to days" ;;
-        make_lastz_chains) echo "LASTZ chains: thousands of SLURM jobs, chaining 16 GB, 1-10 days per reference" ;;
-        toga2_run) echo "TOGA2 run: hundreds of SLURM jobs (3-15 GB each), 1-7 days per reference" ;;
+        toga2_spliceai) echo "SpliceAI (TOGA2): one whole-node SLURM job (500 chunks x 24 GB inside), up to 24 h" ;;
+        make_lastz_chains) echo "LASTZ chains: ~1,000-3,000 small SLURM jobs, 0.5-3 days per reference" ;;
+        toga2_run) echo "TOGA2 run: one whole-node SLURM job per reference, up to 24 h" ;;
         *) echo "$1" ;;
     esac
 }

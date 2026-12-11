@@ -31,36 +31,76 @@ repeat_masking:
   genomes_full: []              # none: existing soft-masking kept for all three genomes (owner, 2026-12-08, after the step 01 report)
   ltr_structural_search: true   # RepeatModeler -LTRStruct (finds LTR retrotransposons better; recommended in its docs)
 
-# Step 05: make_lastz_chains v2.0.9 (alignment/chaining parameters: the tool's defaults)
+# Server (PDC Dardel) SLURM partitions used by the heavy rules (to confirm with the PDC documentation)
+server:
+  partition_node: main          # TOGA2 / SpliceAI: one whole node each (local Nextflow executor inside the container)
+  partition_memory: memory      # FCS-GX: node with >= 512 GiB RAM
+
+# Step 05: make_lastz_chains v3.1.7 (Nextflow pipeline; version in config/containers.yaml)
 chains:
-  executor: auto                # Nextflow executor for its jobs: auto = local on macOS, slurm on Linux; or local/slurm
-  cluster_queue: ""             # SLURM partition for its jobs (server); empty = cluster default
-  chaining_memory_gb: 16        # memory for the chaining step (tool option --chaining_memory)
+  executor: auto                # Nextflow executor for its jobs: auto = slurm where sbatch exists (server), else local
+  cluster_queue: shared         # SLURM partition for its jobs (Dardel 'shared' = jobs smaller than a node; to confirm)
+  # Upper limits per pipeline job (Nextflow resourceLimits): larger requests, also retries with more memory, are
+  # lowered to these. The pipeline asks 24-80 GB per job; mock jobs are tiny, so the mock limit lets several run
+  # at once.
+  task_limits_mock: {cpus: 2, memory_gb: 4, time_h: 4}
+  task_limits_full: {cpus: 16, memory_gb: 200, time_h: 24}
+  # Alignment and chaining parameters = the tool's defaults (v3.1.7 params.json, written out because the pipeline
+  # has no built-in defaults for them). Chain cleaning uses the pipeline's own default (clean_chain_parameters).
+  pipeline_parameters:
+    seq1_chunk: 175000000
+    seq2_chunk: 50000000
+    seq1_lap: 0
+    seq2_lap: 10000
+    lastz_y: 9400
+    lastz_h: 2000
+    lastz_l: 3000
+    lastz_k: 2400
+    lastz_q: null
+    min_chain_score: 1000
+    chain_linear_gap: loose
+    bundle_psl_max_bases: 1000000
+    skip_fill_chains: false
+    skip_fill_unmask: false
+    num_fill_jobs: 1000
+    fill_insert_chain_min_score: 5000
+    fill_gap_max_size_t: 20000
+    fill_gap_max_size_q: 20000
+    fill_gap_min_size_t: 30
+    fill_gap_min_size_q: 30
+    fill_lastz_k: 2000
+    fill_lastz_l: 3000
+    skip_clean_chain: false
 
 # Steps 04, 06, 07: TOGA2 (all RefSeq isoforms are input; owner 2026-12-08)
 toga2:
-  relative_length_threshold: 0.8  # prepare-input default: isoforms with CDS < 0.8 x the gene's longest are dropped
+  relative_length_threshold: 0.5  # owner 2026-12-11 (default 0.8): isoforms with CDS < 0.5 x the gene's longest are dropped
+  # CESAR profile for non-canonical U12 acceptors: the equiprobable one prepare-input writes next to its own profiles,
+  # as the TOGA2 developers do since v2.0.8 (owner 2026-12-11); passed to toga2.py run as --cesar_non_canon_u12_acceptor
+  cesar_non_canon_u12_acceptor: equiprobable_acceptor.tsv
   min_chain_score: 15000        # TOGA2 default (-mcs)
   min_orthologous_chain_score: 15000  # TOGA2 default (-minscore)
-  executor: auto                # Nextflow executor for TOGA2's parallel steps: auto = local on macOS, slurm on Linux
-  cluster_queue: batch          # SLURM partition for those jobs (server; TOGA2 default 'batch': set the real one)
+  threads_full: 128             # server: one TOGA2 / SpliceAI job = one whole node (Dardel: 128 cores; to confirm)
+  mem_gb_full: 220              # ... and its memory (Dardel main nodes: 256 GB, ~227 GB usable; to confirm)
   memory_bins: "3,5,7,10,15"    # TOGA2 default: CESAR job memory classes, GB
   jobs_per_bin: "500,20,20,10,5"  # TOGA2 default
   cesar_memory_limit_gb: 15     # TOGA2 default: projections needing more are skipped
-  max_parallel_time_h: 24       # TOGA2 default: time limit per parallel job (SLURM)
+  max_parallel_time_h: 24       # TOGA2 default: time limit per parallel job
 
 # Step 06: SpliceAI splice-site predictions for the query (toga2.py spliceai; tool defaults except job settings)
 spliceai:
   jobs_mock: 8                  # parallel chunks (tool default 500 is for full genomes)
   jobs_full: 500                # tool default
-  memory_limit_gb_mock: 12      # per job; on the Mac Nextflow then runs at most 4 at once (48 GB / 12) = 8 threads
-  memory_limit_gb_full: 24      # tool default
+  memory_limit_gb_mock: 12      # per job (as in the Mac mock run); in the VM budget 2 run at once (24 GB / 12)
+  memory_limit_gb_full: 12      # owner 2026-12-10: mock peak 3.3 GB per job, x ~3.5 margin; one node: 220 GB / 12 = 18 jobs at once
   tensorflow_threads: 2         # CPU threads per SpliceAI job
+  check_sequences: 5            # SpliceAI track check before TOGA2: read the N longest query sequences
+  check_min_prob: 0.5           # ...and count sites >= this (TOGA2's default --min_splice_prob; not passed to TOGA2)
 
-# Step 07: TOGA2 integrate (setting S2). Tie priority: C. siamensis run first, then alligator (agent's proposal,
-# not yet confirmed by the owner; TOGA2 otherwise uses the order of the runs)
+# Step 07: TOGA2 integrate (setting S2). Tie priority: C. siamensis run first, then alligator (owner 2026-12-11;
+# TOGA2 otherwise uses the order of the runs)
 integrate:
-  accepted_statuses: "FI,I,PI,UL"  # tool default: preferred loss classes for building query genes
+  accepted_statuses: "FI,I,PI,UL"  # tool default, owner 2026-12-11: preferred loss classes for building query genes
 
 # Step 08: annotation QC
 busco:
@@ -69,3 +109,4 @@ busco:
   mode_assembly: genome
 proteome:
   isoform_rule: longest         # one protein per gene, same rule for every annotation
+  toga2_classes: "FI,I,PI,UL"   # TOGA2 proteomes: only projections of these classes (owner 2026-12-11; as integrate)

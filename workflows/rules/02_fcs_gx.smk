@@ -1,5 +1,5 @@
 # Step 02: contamination screen of the query assembly with NCBI FCS-GX (report only; nothing is removed here).
-# Server only: Linux-only build, and the database (~470 GiB) must fit in memory (big-memory node, also for the
+# Server only (container 'fcs_gx'): and the database (~470 GiB) must fit in memory (big-memory node, also for the
 # mock run). The owner reviews the report before any cleaning (HANDOFF.md). Heavy on the full data: starts only
 # through scripts/run_workflow.sh (confirmation).
 # Database folder: FCS_GX_DB_DIR in ~/refs.env (contains all.gxi, all.gxs, ...; see the FCS-GX quickstart).
@@ -25,16 +25,15 @@ rule fcs_gx:
         guard=heavy_guard("fcs_gx"),
     log:
         f"{LOGS}/02_{QUERY}_fcs_gx.log",
-    conda:
-        "../envs/fcs_gx.yml"
     threads: 48
     resources:
         mem_mb=512 * 1024,
         runtime=2 * 60 if DATASET == "mock" else 8 * 60,
+        slurm_partition=config["server"]["partition_memory"],
     shell:
         "{params.guard}"
         "mkdir -p {params.folder} && ln -sf $(realpath {input}) {params.link} &&"
-        " run_gx.py --fasta {params.link} --out-dir {params.folder} --gx-db {params.database}"
+        " {FCS_GX} run_gx.py --fasta {params.link} --out-dir {params.folder} --gx-db {params.database}"
         " --tax-id {params.tax_id} > {log} 2>&1"
 
 

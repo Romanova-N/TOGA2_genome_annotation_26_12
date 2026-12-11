@@ -2,13 +2,15 @@
 
 Planning numbers, written 2026-12-08 before any code existed; local mock times measured 2026-12-08/09 are marked
 "measured". "Docs" = stated in the tool's documentation (source linked); "estimate" = my judgement.
+Since 2026-12-09 the tools run in amd64 containers; on the Mac inside the Lima VM through Rosetta. Steps 04–08 and
+10 were measured in the VM on 2026-12-09 ("measured, VM"); steps 00–01 are from the old conda setup.
 
 ## Local machine budget
 
 MacBook Pro, Apple M5 Max, 18 cores (6 Super + 12 Performance), 48 GB RAM, ~1.7 TB free disk.
 
 - Project jobs use at most **10 threads and 24 GB RAM** in total (Snakemake `--cores 10 --resources mem_mb=24000`),
-  leaving 8 cores and 24 GB for other work. Values live in `config/params.yaml` (`resources.local`).
+  leaving 8 cores and 24 GB for other work; the Lima VM itself has 10 CPUs / 24 GB. Values live in `config/params.yaml` (`resources.local`).
 - Not run locally: FCS-GX (Linux-only build; database 470 GiB, needs 512 GiB RAM).
 
 ## Local mock run: estimated wall time
@@ -23,17 +25,18 @@ to a few hundred proteins each; 10 threads. Confidence is low to moderate; the f
 | 01 assembly stats + masking check | mock and full (query + both references) | **measured: < 1 min mock, 3 min full** |
 | 02 FCS-GX | not run locally; code tested on an example report | – |
 | 03 RepeatModeler + RepeatMasker | real run on the mock query | 0.5–3 h |
-| 04 reference preparation | `prepare-input`, 2bit files | **measured: < 1 min** |
-| 05 LASTZ chains | 2 pairs (query vs each reference region) | **measured: ~9 h** (estimate was far too low): almost all in the fill step, 1,000 jobs × 16 GB request = 3 at a time per reference on 48 GB |
-| 06 TOGA2 | SpliceAI on the query, then 2 runs (C. siamensis, A. mississippiensis) | **measured: SpliceAI 6.8 min; each run ~1.5 min** (58–60 reference genes) |
-| 07 TOGA2 integrate | – | **measured: < 1 min** |
-| 08 QC | BUSCO proteins + genome mode, OMArk, gene stats | **measured:** BUSCO protein mode 2 min per 500 proteins when the Mac was idle, up to 4.7 h while the chain jobs ran in parallel (CPU/RAM contention); BUSCO genome mode 3.3 min; OMArk 1.7 min per proteome (+1.5 min once for the NCBI taxonomy) |
+| 04 reference preparation | `prepare-input`, 2bit files | **measured, VM: < 1 min** |
+| 05 LASTZ chains | 2 pairs (query vs each reference region) | **measured, VM: 21 min per reference, both in parallel** (make_lastz_chains v3.1.7). The old conda run (v2.0.9) took ~9 h, almost all in its fill step |
+| 06 TOGA2 | SpliceAI on the query, then 2 runs (C. siamensis, A. mississippiensis) | **measured, VM: SpliceAI 37 min (8 jobs); each TOGA2 run 2.8 min**, now with SpliceAI data and PRANK/IQ-TREE available (no gene-tree job was needed on the mock). Old conda run: SpliceAI 6.8 min (native arm64) |
+| 07 TOGA2 integrate | – | **measured, VM: < 1 min** |
+| 08 QC | BUSCO proteins + genome mode, OMArk, gene stats | **measured, VM:** BUSCO protein mode 1.5–2.3 min per proteome; BUSCO genome mode 3.1 min; OMArk 1.8 min per proteome (+1.1 min once for the NCBI taxonomy). One hmmsearch crashed once under Rosetta (not reproducible; `docs/notes.md`). Old conda run: BUSCO protein mode up to 4.7 h while chain jobs ran in parallel |
 | 09 summary notebook | table + figures | < 5 min |
-| **Total run** | without step 03 (measured) | **~10 h**, dominated by step 05; the rest ~30 min on an idle Mac |
+| 10 NCBI names | S1, S2 final files | **measured, VM: < 1 min** |
+| **Total run** | steps 04–08 + 10, SpliceAI done before (measured, VM) | **~63 min** (chains 23 min, then 39 min, all jobs one after another at 10 threads); + 37 min SpliceAI |
 
-TOGA2 builds and runs on macOS (after the CESAR patch, `docs/notes.md` 2026-12-09). Still unknown: the peak RAM of
-OMAmer with `LUCA.h5` (not measured; the jobs reserved 20 GB and ran), and RepeatModeler on the mock (not run). The
-chain step's fill requests (16 GB each) are what limits the Mac; on the server they run as SLURM jobs.
+Still unknown: the peak RAM of
+OMAmer with `LUCA.h5` (not measured; the jobs reserved 20 GB and ran), and RepeatModeler on the mock (not run; step 03
+is not used).
 
 ## Server: recommended resources per tool
 
@@ -42,8 +45,8 @@ chain step's fill requests (16 GB each) are what limits the Mac; on the server t
 | 02 FCS-GX | 48 | 512 GiB, database in `/dev/shm` or on local disk | ~10 min | Docs: "up to 48 CPU cores"; "512 GiB shared memory"; human 3.1 Gb took 6m57s on 48 cores. Without enough RAM, "as much as a 10000x difference". Needs a big-memory node, also for the mock run (the server has one). |
 | 03 RepeatModeler 2 | 32 (`-threads 32`), one node | 64–128 GB | 2–5 days | Docs: "> 32GB", authors used "28 cores, 128GB RAM", "> 1-2 days" for a mammalian genome. |
 | 03 RepeatMasker | 32 (`-pa 8`: each RMBlast job uses 4 cores) | 16–32 GB (estimate) | 0.5–1 day (estimate) | Docs: `-pa` × 4 cores per RMBlast job. |
-| 05 make_lastz_chains (v2.0.9) | head job 2 CPUs / 8 GB; LASTZ jobs as SLURM array, 1 CPU and 2–4 GB each (estimate) | see left | not stated in docs; extrapolated from the local mock timing | Docs give no numbers; runs as SLURM job arrays. |
-| 06 TOGA2 (per reference) | 32 on one node (local Nextflow executor) | 64–128 GB (estimate) | not stated; extrapolated from mock | Docs give no numbers; CESAR2 memory grows with gene size. |
+| 05 make_lastz_chains (v3.1.7) | Nextflow head on the login node; jobs 1–16 CPUs, 24–80 GB as the pipeline asks (capped by `chains.task_limits_full`) | see left | 0.5–3 days per reference (estimate) | Pipeline's own `nextflow.config`; SLURM job arrays of 500. |
+| 06 TOGA2 (per reference) and SpliceAI | one whole node: 128 (local Nextflow executor in the container) | 220 GB | ≤ 24 h each (estimate) | Docs give no numbers; CESAR2 memory grows with gene size. SpliceAI: 12 GB per chunk (owner; mock peak 3.3 GB) → 18 chunks at once on one node. |
 | 08 BUSCO, protein mode | 16 | 16 GB (estimate) | < 1 h per proteome (estimate) | Docs: `-c` threads, default 1. |
 | 08 BUSCO, genome mode (miniprot) | 32 | 64 GB (estimate) | several hours (estimate) | Docs: miniprot is the default eukaryote predictor since v5.7.0. |
 | 08 OMArk / OMAmer | 16 (`omamer search -t 16`) | not stated; LUCA.h5 is 9.9 GB, request ≥ 16 GB | < 30 min per proteome | Docs: omamer search "<15 min" and OMArk "<10 min" for the human proteome. |

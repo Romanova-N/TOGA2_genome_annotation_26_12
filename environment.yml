@@ -1,7 +1,7 @@
-# Main project environment: same file on the Mac (osx-arm64) and the server (linux-64).
+# Main project environment: same file on the Mac VM (linux-aarch64) and the server (linux-64).
 #   mamba env create -f environment.yml
-# Heavy tools have their own small environments in workflows/envs/ (built by Snakemake with --use-conda),
-# because putting them all here causes version conflicts. TOGA2 has its own environment (workflows/envs/toga2.yml).
+# Holds the workflow engines and the Python libraries of the project's own scripts. Every bioinformatics tool of
+# steps 02-08 runs in an Apptainer container (config/containers.yaml), not from conda.
 name: croc_toga2
 channels:
   - conda-forge
@@ -11,12 +11,13 @@ dependencies:
   # workflow
   - snakemake=9                             # runs all steps (RULES.md section 12)
   - snakemake-executor-plugin-slurm         # lets Snakemake submit jobs to SLURM on the server
+  - nextflow>=25.04.6,<26                   # runs the make_lastz_chains pipeline (step 05; v3.1.7 needs >= 25.04.6)
   # data handling and plots
   - pandas
   - numpy
   - matplotlib
   - seaborn
-  - pyyaml                                  # reads config/params.yaml
+  - pyyaml                                  # reads config/params.yaml and config/containers.yaml
   # notebooks (step 09) and repository hygiene
   - jupyterlab
   - ipykernel
@@ -24,14 +25,7 @@ dependencies:
   - session-info                            # package versions at the end of notebooks
   - pre-commit                              # git hooks (.pre-commit-config.yaml)
   - nbstripout                              # strips notebook outputs on commit
-  # light bioinformatics tools
-  - ncbi-datasets-cli                       # downloads genomes, annotations and proteins from NCBI
-  - seqkit                                  # FASTA statistics, subsetting
+  # light tools of step 00 (mock data)
+  - seqkit                                  # FASTA subsetting
   - samtools                                # FASTA index (faidx)
-  - minimap2                                # matches query scaffolds to the reference region (step 00)
-  - gffread                                 # GFF subsetting, protein extraction
-  - bedtools                                # region overlaps
-  # UCSC tools pinned to 482: the osx-arm64 builds of 502 link to Homebrew libraries and do not start (2026-12-08)
-  - ucsc-fatotwobit=482                         # FASTA -> 2bit (TOGA2, chains)
-  - ucsc-twobitinfo=482                         # sequence sizes from 2bit
-  - ucsc-twobittofa=482                         # 2bit -> FASTA
+  - minimap2                                # matches query scaffolds to the reference region

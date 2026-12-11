@@ -1,9 +1,0 @@
-# OMArk (step 08): proteome completeness and consistency; OMAmer does the family placement.
-# omamer 2.1 (not 2.2): 2.2 does not solve together with omark 0.5.0 (checked 2026-12-08). The OMAmer database
-# (LUCA.h5) must be the one made for OMAmer 2.x.
-channels:
-  - conda-forge
-  - bioconda
-dependencies:
-  - omark=0.5.0
-  - omamer=2.1

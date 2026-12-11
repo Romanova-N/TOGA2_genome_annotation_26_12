@@ -1,5 +1,6 @@
 # Step 03: repeat masking. RepeatModeler 2 builds a de novo repeat library of the genome, RepeatMasker soft-masks
 # the genome with it (-xsmall: repeats lowercase, everything else uppercase; earlier masking is replaced).
+# Tools: Dfam TE Tools container ('repeats').
 # Which genomes: repeat_masking.genomes_mock / genomes_full in config/params.yaml.
 # Full data: RepeatModeler runs for days (docs/resources.md). If it is interrupted, Snakemake starts it again from
 # the beginning; RepeatModeler itself can resume with -recoverDir (see its help), which is not automated here.
@@ -47,10 +48,8 @@ rule repeatmodeler_database:
         f"{OUT}/03_{{genome}}_repeatmodeler/{{genome}}.translation",
     log:
         f"{LOGS}/03_{{genome}}_builddatabase.log",
-    conda:
-        "../envs/repeats.yml"
     shell:
-        "BuildDatabase -name {OUT}/03_{wildcards.genome}_repeatmodeler/{wildcards.genome} {input} > {log} 2>&1"
+        "{REPEATS} BuildDatabase -name {OUT}/03_{wildcards.genome}_repeatmodeler/{wildcards.genome} {input} > {log} 2>&1"
 
 
 rule repeatmodeler:
@@ -69,11 +68,10 @@ rule repeatmodeler:
     resources:
         mem_mb=8000 if DATASET == "mock" else 96000,
         runtime=12 * 60 if DATASET == "mock" else 7 * 24 * 60,
-    conda:
-        "../envs/repeats.yml"
     shell:
         # RepeatModeler writes its working folders into the current folder, hence the cd
-        "{params.guard}(cd {params.folder} && RepeatModeler -database {wildcards.genome} -threads {threads} {params.ltr}"
+        "{params.guard}(cd {params.folder} && {REPEATS} RepeatModeler -database {wildcards.genome}"
+        " -threads {threads} {params.ltr}"
         " -srand {params.seed}) > {log} 2>&1"
 
 
@@ -96,12 +94,11 @@ rule repeatmasker:
     resources:
         mem_mb=8000 if DATASET == "mock" else 32000,
         runtime=4 * 60 if DATASET == "mock" else 2 * 24 * 60,
-    conda:
-        "../envs/repeats.yml"
     shell:
         """
         {params.guard}
-        RepeatMasker -lib {input.library} -xsmall -pa {params.parallel_jobs} -dir {params.folder} {input.genome} \
+        {REPEATS} RepeatMasker -lib {input.library} -xsmall -pa {params.parallel_jobs} -dir {params.folder} \
+            {input.genome} \
             > {log} 2>&1
         name=$(basename {input.genome})
         mv {params.folder}/$name.masked {output.masked}

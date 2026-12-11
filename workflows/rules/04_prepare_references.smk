@@ -2,6 +2,7 @@
 # reference input from each reference GFF (toga2.py prepare-input: transcript filtering, gene-isoform table,
 # U12 intron classification with intronIC, reference-specific CESAR2 profiles). All RefSeq isoforms are given;
 # prepare-input's own filters (e.g. isoforms < relative_length_threshold of the longest) apply.
+# Tools: faToTwoBit and TOGA2 from the toga2 container.
 
 
 rule step04:
@@ -21,7 +22,7 @@ rule prepare_query_genome:
         runtime=120,
     shell:
         "python scripts/04_prepare_genome.py --dataset {DATASET} --genome-id {QUERY} --fasta {input}"
-        " --out-2bit {output.twobit} --out-names {output.names}"
+        " --out-2bit {output.twobit} --out-names {output.names} --fatotwobit \"{TOGA2} faToTwoBit\""
 
 
 rule prepare_reference_genome:
@@ -41,6 +42,7 @@ rule prepare_reference_genome:
         "python scripts/04_prepare_genome.py --dataset {DATASET} --genome-id {wildcards.reference}"
         " --fasta {input.fasta} --gff {input.gff}"
         " --out-2bit {output.twobit} --out-names {output.names} --out-gff {output.gff}"
+        " --fatotwobit \"{TOGA2} faToTwoBit\""
 
 
 rule toga2_prepare_input:
@@ -65,6 +67,6 @@ rule toga2_prepare_input:
         mem_mb=8000,
         runtime=240,
     shell:
-        "{TOGA2_ENV} python {TOOLS[TOGA2_DIR]}/toga2.py prepare-input --ref_2bit {input.twobit} --ref_annot {input.gff} -f gff"
+        "{TOGA2} {TOGA2_PY} prepare-input --ref_2bit {input.twobit} --ref_annot {input.gff} -f gff"
         " -o {params.folder} --intronic_cores {threads} --relative_length_threshold {params.length_threshold}"
         " > {log} 2>&1"

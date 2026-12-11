@@ -1,9 +1,9 @@
-# Snakemake profile for the SLURM server: every rule becomes a SLURM job with the threads, memory (mem_mb) and
-# time limit (runtime, minutes) written in the rule. Not tested yet (server runs wait for the server migration).
-# Set the partition/account of the new server below if the cluster needs them.
+# Snakemake profile for the server (PDC Dardel): every rule becomes a SLURM job with the threads, memory (mem_mb),
+# time limit (runtime, minutes) and, for heavy rules, partition (slurm_partition) written in the rule.
+# Tools run in Apptainer containers: load the module first ('module load PDC/<version> apptainer').
+# Account: if the SLURM plugin cannot find the project account by itself, add 'slurm_account: <project>' below.
 executor: slurm
 jobs: 20
-software-deployment-method: conda
 printshellcmds: true
 rerun-incomplete: true
 show-failed-logs: true
@@ -11,5 +11,4 @@ latency-wait: 60
 default-resources:
   mem_mb: 4000
   runtime: 120
-  # slurm_partition: <partition>
-  # slurm_account: <account>
+  slurm_partition: shared       # Dardel partition for jobs smaller than a node (to confirm)

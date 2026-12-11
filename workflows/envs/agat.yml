@@ -1,6 +1,0 @@
-# AGAT (step 08): gene structure statistics from GFF/GTF (genes, transcripts, exons, CDS lengths)
-channels:
-  - conda-forge
-  - bioconda
-dependencies:
-  - agat=1.7.0

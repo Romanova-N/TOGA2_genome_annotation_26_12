@@ -8,104 +8,132 @@ Sensitive details go in `docs/project_context.private.md`.
 
 ## Current state
 
-Steps 00–09 run end to end on the **mock data** on the Mac (2026-12-09): the whole Snakemake workflow (`step08`) plus
-the notebook code of step 09. Mock numbers only test the code. Software and data were set up on the Mac on
-2026-12-08 (`logs/install_tools_2026-12-08_1156_report.md`, `logs/download_data_2026-12-08_1544_report.md`).
-Two upstream bugs found on mock and patched in `scripts/install_tools.sh` (details `docs/notes.md` 2026-12-09):
-make_lastz_chains v2.0.9 ignored soft-masking; CESAR overflowed a 256-byte buffer on long profile paths.
-Step 02 (FCS-GX) written and dry-run only (Linux-only tool). Step 03 code kept, not run (no re-masking decided).
-Nothing has run on the server. Full-data heavy jobs are gated: `scripts/run_workflow.sh` asks y/N first.
+Container rebuild (2026-12-09), in a new project folder (`TOGA2_genome_annotation_26_12_containers`), copied from
+the conda project (last commit `68e22cd`) plus its uncommitted `docs/notes.md`. Copied data: `data/raw/` and
+`data/interim/00_mock/` (mock inputs); no other outputs. Every tool of steps 02–08 runs in an Apptainer container
+(`config/containers.yaml`); the workflow runs on Linux only (with Lima VM on Mac).
+Mac VM ready (2026-12-09): restricted mounts, Miniforge + `croc_toga2`, all six images fetched/built and checked
+by `scripts/fetch_containers.sh` (reports `logs/fetch_containers_2026-12-09_1705_report.md` and `..._1743_report.md`):
+both tools' own test data pass (make_lastz_chains v3.1.7: 31 chains; TOGA2 2.0.12: 3 projections).
+**Mock run in the VM done (2026-12-09, 19:58–21:01): steps 04–08 and 10, all 34 jobs OK** (SpliceAI tracks computed
+before, 37 min). TOGA2 now really uses SpliceAI (~87% of splice sites with a probability; the old conda runs: 0%):
+fixed by keeping TOGA2's own bigWigToWig v489 in the image and checked by two new step 06 checks. Step 10 writes the
+S1/S2 final files with NCBI sequence names (`data/processed/mock/10_*`). QC values: `results/tables/mock/08_annotation_qc.tsv`
+(close to the old mock run; test data, not for interpretation). Details: `docs/notes.md` 2026-12-09 (evening).
+The rewrite is uncommitted (owner reviews and commits).
 
 ## Next step
 
-Owner: review this session's work (summary in the chat of 2026-12-09; decisions to confirm below), then on the server:
-rerun `scripts/install_tools.sh` (applies both patches), mock run, then full run, following
-`docs/server_run_guide.md`. Notebook 09 HTML still to be made (kernel start was blocked in the agent's sandbox).
+Agent (after the owner's OK): rerun the mock for the 2026-12-11 changes (isoform threshold 0.5, U12 acceptor
+profile, proteome classes, S2 decorator, step 10 BigBed files): 18 jobs, no chains or SpliceAI (dry run).
+Owner: decide ruff line length, review the mock results and reports, review and commit the rewrite.
+Then the server (once one works; copy `toga2.sif`): mock run, full run. Optional: run notebook 09 for the HTML.
 
 ## Analysis steps
 
-Mock runs locally (all tools that install on macOS; FCS-GX only on the server), then mock + full runs on the server
-(SLURM, conda, no containers), all via Snakemake.
+Mock runs in the Mac's Lima VM (all tools except FCS-GX), then mock + full runs on the server (PDC Dardel, SLURM),
+all via Snakemake, every tool in an Apptainer container. Status below: in this (container) folder.
 
 | Step | Notebook / script | Status | Last run (data) | Notes |
 |---|---|---|---|---|
-| 00 | `scripts/00_make_mock_data.py` | done (Mac) | 2026-12-08 (full inputs) | 10 Mb C. siamensis region, 42 query scaffolds (10.1 Mb), 10.4 Mb alligator region, 500-gene comparison samples |
-| 01 | `workflows/rules/01_assembly_stats.smk` | done (Mac: mock + full) | 2026-12-08 | contiguity, GC, % lowercase; values match NCBI assembly stats |
-| 02 | `workflows/rules/02_fcs_gx.smk` | written, dry run only | – | report only; cleaning rule after owner review; needs FCS-GX database on the server |
-| 03 | `workflows/rules/03_repeat_masking.smk` | skipped on full data (decision) | – | code kept; not run on mock |
-| 04 | `workflows/rules/04_prepare_references.smk` | done (Mac: mock) | 2026-12-08 | renamed 2bit copies + `toga2.py prepare-input` |
-| 05 | `workflows/rules/05_lastz_chains.smk` | done (Mac: mock) | 2026-12-09 | patched make_lastz_chains; ~9 h on the Mac |
-| 06 | `workflows/rules/06_toga2.smk` | done (Mac: mock) | 2026-12-09 | SpliceAI + 2 TOGA2 runs; S1 = C. siamensis run |
-| 07 | `workflows/rules/07_toga2_integrate.smk` | done (Mac: mock) | 2026-12-09 | `toga2.py integrate` = S2 |
-| 08 | `workflows/rules/08_annotation_qc.smk` | done (Mac: mock) | 2026-12-09 | BUSCO (proteins + genome), OMArk, TOGA2 classes, gene structure; table `results/tables/<ds>/08_annotation_qc.tsv` |
-| 09 | `notebooks/09_summary.ipynb` | code runs (Mac: mock), HTML not yet | 2026-12-09 | table + 6 figures in `results/figures/<ds>/` |
+| 00 | `scripts/00_make_mock_data.py` | done (conda project; outputs copied) | 2026-12-08 (full inputs) | 10 Mb C. siamensis region, 42 query scaffolds (10.1 Mb), 10.4 Mb alligator region, 500-gene comparison samples |
+| 01 | `workflows/rules/01_assembly_stats.smk` | done in the conda project (unchanged; not rerun here) | 2026-12-08 | contiguity, GC, % lowercase; values match NCBI assembly stats |
+| 02 | `workflows/rules/02_fcs_gx.smk` | not used (decision 2026-12-11): NCBI's own FCS-GX screen of the assembly is clean | – | code kept, unused (owner, like step 03) |
+| 03 | `workflows/rules/03_repeat_masking.smk` | not used (decision: no re-masking, mock and full) | – | code kept |
+| 04 | `workflows/rules/04_prepare_references.smk` | done, VM | 2026-12-09 (mock) | renamed 2bit copies + `toga2.py prepare-input` |
+| 05 | `workflows/rules/05_lastz_chains.smk` | done, VM | 2026-12-09 (mock) | make_lastz_chains v3.1.7, 21 min per reference (conda project v2.0.9: ~9 h) |
+| 06 | `workflows/rules/06_toga2.smk` | done, VM | 2026-12-09 (mock) | SpliceAI + track check + 2 TOGA2 runs + SpliceAI-use check; S1 = C. siamensis run |
+| 07 | `workflows/rules/07_toga2_integrate.smk` | done, VM | 2026-12-11 (mock) | `toga2.py integrate` = S2; input = each run's BED with UTRs (since 2026-12-11) |
+| 08 | `workflows/rules/08_annotation_qc.smk` | done, VM | 2026-12-09 (mock) | BUSCO (proteins + genome), OMArk, TOGA2 classes, gene structure; table `results/tables/<ds>/08_annotation_qc.tsv` |
+| 09 | `notebooks/09_summary.ipynb` | unchanged; code ran in the conda project, not yet on the VM results; HTML not yet | 2026-12-09 | table + 6 figures in `results/figures/<ds>/` |
+| 10 | `workflows/rules/10_ncbi_names.smk` | done, VM | 2026-12-09 (mock) | S1/S2 BED, GTF, pseudogenes, mutations with NCBI sequence names; round-trip checked |
 
 ## Decisions and evidence
 
 | Date | Step | Decision | Reason / evidence |
 |---|---|---|---|
-| 2026-12-08 | all | Develop locally and run every tool that installs on macOS on the mock data (test levels 1–3); owner runs on server (SLURM, conda, no containers) | bioconda check: most tools have macOS arm64 builds; FCS-GX is Linux-only |
+| 2026-12-08 | all | ~~Develop locally and run every tool that installs on macOS on the mock data; owner runs on server (SLURM, conda, no containers)~~ superseded 2026-12-09 (containers) | bioconda check: most tools have macOS arm64 builds; FCS-GX is Linux-only |
 | 2026-12-08 | all | Local budget: 10 threads, 24 GB RAM (`config/params.yaml`) | owner works in parallel; Mac has 18 cores / 48 GB |
 | 2026-12-08 | all | Snakemake for orchestration | readable, dry-runs locally; RULES.md section 12 |
 | 2026-12-08 | all | One project conda env from hand-written `environment.yml`, created locally and again on the server from the same file; Linux-only tools in a separate server-only file | owner's working model; `mamba env export` files are platform-specific |
 | 2026-12-08 | all | Runtime estimate (from–to, per step) for local runs; resource recommendations (CPU/RAM) per tool for the server | owner's request; `docs/resources.md` |
 | 2026-12-08 | 06–07 | Only two settings are analysed: S1 = C. siamensis T2T only (GCF_062067050.1); S2 = C. siamensis + A. mississippiensis rAllMis1 (GCF_030867095.1) via `toga2.py integrate`. No alligator-only setting | owner's choice; both RefSeq/EGAP annotations; `integrate` needs the alligator run as input |
 | 2026-12-08 | 00 | Mock = matched regions: ~10 Mb C. siamensis region, query scaffolds that align to it (minimap2), alligator region found via shared RefSeq gene symbols | random scaffolds + unrelated chromosome would leave TOGA2 with almost no orthologous chains |
-| 2026-12-08 | 05 | make_lastz_chains v2.0.9 (binaries from PATH via conda), not v3.x | v3.x README requires Docker/Apptainer; v2.0.9 documents a container-free install |
+| 2026-12-08 | 05 | ~~make_lastz_chains v2.0.9 (binaries from PATH via conda), not v3.x~~ superseded 2026-12-09 | v3.x README requires Docker/Apptainer; v2.0.9 documents a container-free install |
 | 2026-12-08 | 00 | Mock region: 10 Mb C. siamensis window with the median protein-coding gene count; query scaffolds kept if >= 50% aligned at MAPQ >= 20 (minimap2 asm10); comparison mock = 500 random genes per annotation | owner-approved; `config/params.yaml` `mock` |
 | 2026-12-08 | 00 | The region is aligned TO the query assembly, not the query to the region | the other direction kept 2,792 scaffolds (238 Mb): MAPQ only measures uniqueness within the target, so query repeats looked unique in a 10 Mb target; reversed: 42 scaffolds, 99% of the region covered |
-| 2026-12-08 | all | Snakemake builds the per-step tool environments itself (`.snakemake/conda/`); on Apple Silicon the Snakefile sets CONDA_SUBDIR=osx-64, so all of them are Intel builds there | RepeatModeler, OMArk, AGAT have no Apple Silicon build; one setting instead of hand-made environments |
+| 2026-12-08 | all | ~~Snakemake builds the per-step tool environments (CONDA_SUBDIR=osx-64 on Apple Silicon)~~ superseded 2026-12-09 (containers) | RepeatModeler, OMArk, AGAT have no Apple Silicon build; one setting instead of hand-made environments |
 | 2026-12-08 | 03 | RepeatModeler with -LTRStruct and -srand = params seed; RepeatMasker -xsmall with the de novo library only (adding Dfam families: open) | owner agreed to the plan; seed for reproducibility |
 | 2026-12-08 | 01/03 | No re-masking: the existing soft-masking of the query (30.6%) and both references (34.9%, 31.6%) is kept; step 03 is not run on the full data (`genomes_full: []`), its code stays | owner, from the step 01 full-data report |
 | 2026-12-08 | 04/06 | All RefSeq protein-coding isoforms are TOGA2 input (gene mapping from the GFF); SpliceAI predictions for the query are used | owner |
 | 2026-12-08 | all | Heavy full-data steps (FCS-GX, RepeatModeler/Masker, SpliceAI) start only after an explicit confirmation | owner |
 | 2026-12-08 | all | No analysis runs on the server until after the server migration; installing tools and downloading data there is fine | owner: data on the server could be lost; everything is recreated from git + scripts |
 | 2026-12-08 | 02 | FCS-GX runs on the server node with 512 GiB RAM / 48 cores (mock and full) | FCS-GX docs; owner confirmed the node exists |
-| 2026-12-08 | all | Pinned: TOGA2 v2.0.12 (tag, 2026-12-03), make_lastz_chains v2.0.9, BUSCO 6.1.0, OMArk 0.5.0 + OMAmer 2.1, RepeatModeler 2.0.9, RepeatMasker 4.2.4, AGAT 1.7.0, FCS-GX 0.5.5 | latest releases that solve together; OMAmer 2.2 conflicts with OMArk 0.5.0 |
-| 2026-12-08 | 02 | FCS-GX only (FCS-adaptor is container-only); hits reviewed by owner before removal | no containers on server |
+| 2026-12-08 | all | Pinned: TOGA2 v2.0.12 (tag, 2026-12-03), make_lastz_chains v2.0.9, BUSCO 6.1.0, OMArk 0.5.0 + OMAmer 2.1, RepeatModeler 2.0.9, RepeatMasker 4.2.4, AGAT 1.7.0, FCS-GX 0.5.5 | latest releases that solve together; OMAmer 2.2 conflicts with OMArk 0.5.0. Containers (2026-12-09): make_lastz_chains 3.1.7, RepeatModeler 2.0.9 / RepeatMasker 4.2.6 (TE Tools 2.01), OMAmer 2.1.2 (OMArk image); TOGA2 image adds PRANK commit 8f129f5 + IQ-TREE 2.4.0 (as the Mac install) |
+| 2026-12-08 | 02 | FCS-GX only; hits reviewed by owner before removal | (FCS-adaptor would now be possible: containers) |
 | 2026-12-08 | 01/03 | Assembly already contains lowercase; keep or re-mask decided after the step 01 report, no fixed threshold | masking origin unknown |
 | 2026-12-08 | 08 | Metrics: BUSCO proteins (`sauropsida_odb10`), OMArk, TOGA2 classes + gene stats, assembly BUSCO | odb10 = lineage NCBI reports |
 | 2026-12-08 | all | Project genomes (references, comparison annotations) in `data/raw/<genome_id>/`; only the query assembly stays in the shared reference folder; BUSCO/OMAmer databases at paths from `refs.env` | owner: the shared folder is for genomes used in many projects |
 | 2026-12-08 | all | Downloads with curl from the NCBI FTP site (not the `datasets` CLI): resumable, checked against NCBI's md5 lists; script runs in the background, survives terminal/SSH close | owner's request; `scripts/download_data.sh` |
 | 2026-12-08 | 08 | OMAmer database `LUCA.h5` (OMArk's default; not the smaller `Metazoa.h5`), pinned to Zenodo record 20814376 (OMA May 2026, 9.9 GB) | owner's choice; same database on both machines (`omabrowser.org/All/LUCA.h5` always serves the newest) |
 | 2026-12-08 | 08–09 | Comparison set = the 7 NCBI RefSeq crocodilian annotations; BUSCO/OMArk recomputed uniformly, NCBI-reported values kept as an extra column | `metadata/genomes.tsv`; NCBI BUSCO versions differ (4.0.2–5.7.1) |
-| 2026-12-09 | 05 | make_lastz_chains v2.0.9 patched to keep soft-masking (2 lines); **owner to confirm** (alternative: v2.0.8) | mock: 0% lowercase reached LASTZ, 26x repeat hits; `docs/notes.md` |
+| 2026-12-09 | 05 | ~~make_lastz_chains v2.0.9 patched to keep soft-masking~~ superseded: v3.1.7 reads the .2bit directly | mock: 0% lowercase reached LASTZ, 26x repeat hits; `docs/notes.md` |
 | 2026-12-09 | 06 | CESAR patched: profile-path buffer 256 -> 1024 bytes, bounded writes | 2/150 mock CESAR jobs crashed; on Linux the overflow could corrupt silently |
 | 2026-12-09 | 08 | BUSCO run with `--opt-out-run-stats` (no usage statistics sent) | BUSCO 6 otherwise reports runs to its developers |
 | 2026-12-09 | all | Heavy full-data jobs need `heavy_confirmed=yes`, given only by `scripts/run_workflow.sh` after y/N | owner asked to be asked before heavy steps |
-| 2026-12-09 | all | Switch to containers (Apptainer on the server, prebuilt images where they exist); rebuild planned later, not started | owner: server has Apptainer; Mac tool builds cost most setup time; no speed cost on Linux |
+| 2026-12-09 | all | Switch to containers (Apptainer on the server, prebuilt images where they exist) | owner: server has Apptainer; Mac tool builds cost most setup time; no speed cost on Linux |
+| 2026-12-09 | all | Rebuild in a new project folder; local mock runs in a Lima VM (Ubuntu arm64, Apptainer 1.6, amd64 images via Rosetta); server = PDC Dardel (Apptainer, sandbox images only) | owner: avoid legacy issues; Dardel cannot run SIF files (nosuid) |
+| 2026-12-09 | all | Images pinned by sha256 digest (`config/containers.yaml`); BUSCO 6.1.0, OMArk 0.5.0, FCS-GX 0.5.5 from BioContainers, Dfam TE Tools 2.01, make_lastz_chains 3.1.7 (Hiller lab); AGAT dropped (no rule used it) | same bytes on both machines |
+| 2026-12-09 | 04–07 | Own TOGA2 2.0.12 image (`workflows/containers/toga2.def`): same build as the tested Mac install + CESAR patch (owner; upstream issue reports possibly later) | the developers' image stops at 2.0.10 (2.0.11 changed prepare-input, 2.0.12 fixed CESAR memory) |
+| 2026-12-09 | 05 | make_lastz_chains v3.1.7, not v4.0.0 (owner) | v4.0.0 is a rewrite released 2026-12-08, untested here |
+| 2026-12-09 | all | Lima VM recreated with only the project folder (writable), `~/Server/ref_sequences` and `~/Server/databases` (read-only) mounted; `refs.env` moved to `~/Server/ref_sequences/` with full paths | owner: the first VM saw the whole Mac home incl. `~/.ssh` |
+| 2026-12-09 | 06 | ~~SpliceAI memory per chunk stays at the tool default (24 GB) until the mock run is measured~~ superseded 2026-12-10 | one node = 220 GB, i.e. 9 chunks at once |
+| 2026-12-10 | 06 | SpliceAI memory per chunk on the full data: 12 GB (`spliceai.memory_limit_gb_full`; owner, "to be safe") | mock: largest SpliceAI process 3.3 GB; 18 chunks at once on one node |
+| 2026-12-09 | 02 | FCS-GX: `run_gx.py` is called without `--phone-home-label`, so no usage report is sent; `fcs.py`'s off-switch variables set as well; `fetch_containers.sh` fails if the image's reporting code changes | read in the 0.5.5 image (`docs/notes.md` 2026-12-09) |
+| 2026-12-09 | 06 | TOGA2 and SpliceAI run inside their container with Nextflow's local executor, one SLURM job on one node each (128 CPUs / 220 GB proposed) | TOGA2 cannot submit SLURM jobs from inside a container without host SLURM binds (developers' README) |
+| 2026-12-09 | 03 | No step 03 at all, also not on the mock (owner) | existing soft-masking kept |
+| 2026-12-09 | 02 | ~~FCS-GX on the full data only, on the server (owner)~~ superseded 2026-12-11 | needs the 470 GiB database / 512 GiB node |
+| 2026-12-11 | 07 | S2 keeps UTRs: `integrate` gets each run's `query_annotation.with_utrs.bed` instead of the CDS-only BED (owner) | S2 had 0 transcripts with UTR (S1: 126/148), needed for a 3' assay (Visium HD 3'); TOGA2's help allows either file; mock: same projections, CDS and proteins, 136/154 with UTR |
+| 2026-12-11 | 02 | No own contamination screen; methods cite NCBI's FCS-GX screen of the query (owner) | `GCA_038503035.1_ASM3850303v1_fcs_report.txt` on the NCBI FTP site: FCS-GX run 2023-08-30 (db 2023-01-24), no sequence flagged, 97% of the assembly assigned to reptiles/birds; the 512 GiB server is down and the new one has 251 GB |
+| 2026-12-11 | 06 | Keep OpenSSL 1.1.1w (end-of-life) in the TOGA2 image (owner) | used only by bigWigToWig reading local SpliceAI files, no network |
+| 2026-12-11 | 07 | Integrate settings confirmed: C. siamensis priority in ties, accepted classes FI,I,PI,UL; stated in `docs/methods.md` (owner) | tool default classes |
+| 2026-12-11 | 08 | TOGA2 classes counted per query gene (class of its best projection), S1 and S2 alike; stated in `docs/methods.md` (owner) | integrate writes no loss table; TOGA2's per-reference-gene table (S1 only) differs slightly (mock: 58 vs 57 genes) |
+| 2026-12-11 | 06 | Follow the TOGA2 developers: equiprobable CESAR profile for non-canonical U12 acceptors, passed as `--cesar_non_canon_u12_acceptor` (owner) | developers' default since v2.0.8 (`test_input/hg38/TOGA2/currentAnnotation/CESAR2.0_profiles/README.md`); prepare-input writes its own computed profile under that name (used until now) and the equiprobable one as `equiprobable_acceptor.tsv` (same md5 as the developers' file) |
+| 2026-12-11 | 04 | Reference isoforms: `relative_length_threshold` 0.5 instead of 0.8 (owner) | full references: keeps 99% of isoforms (0.8: 95%); 0 rejected by owner (very short isoforms) |
+| 2026-12-11 | 08 | TOGA2 proteomes for BUSCO/OMArk: only FI,I,PI,UL projections (owner; `proteome.toga2_classes`) | lost/missing projections can carry stops or gaps; RefSeq protein files have none |
+| 2026-12-11 | 07/10 | UCSC browser files: S2 decorator track enabled (step 07 now passes each run's decorator to integrate); step 10 rebuilds the annotation + decorator BigBed with NCBI names (owner asked) | the empty S2 decorator was our step 07 input, not TOGA2 |
+| 2026-12-11 | 09 | Figure list confirmed (`docs/project_context.md`); no NCBI-reported BUSCO column, no N50 vs BUSCO figure (owner) | all proteomes computed the same way |
+| 2026-12-11 | 06 | TOGA2 companion data not checked (owner) | the query is almost certainly not in it; reference inputs are cheap to compute |
+| 2026-12-09 | 10 | New step 10: final S1/S2 files with the query's NCBI sequence names (owner asked) | step 04 renames '.' -> '_' for TOGA2 |
+| 2026-12-09 | 06 | TOGA2 image keeps TOGA2's own bigWigToWig (UCSC v489, sha256-checked) with Ubuntu libs + OpenSSL 1.1.1w/libiconv from conda-forge (`ucsc_libs`); `toga2.py spliceai` run without `-nc` | conda's bigWigToWig 482 lacks `-bed`, so TOGA2 silently ran without SpliceAI; `-nc` without exec script runs `nextflow None` (TOGA2 2.0.12 bugs, `docs/notes.md`) |
+| 2026-12-09 | 06 | Full data: TOGA2 runs stop if TOGA2 cannot read the SpliceAI tracks (`06_check_spliceai_tracks.py --stop-if-unreadable`); every run reports how many splice sites have SpliceAI support | silent failure seen above |
 
 ## Environment and verification
 
-- Environments: `environment.yml` (croc_toga2) + `workflows/envs/*.yml`; all solve on osx-arm64 and linux-64
-  (dry-run 2026-12-08; AGAT, OMArk, RepeatModeler only as osx-64 builds on the Mac). Lock files: not yet.
-- Last checks run (2026-12-09, Mac): `step08` on mock, all rules OK; notebook 09 code run as a script, OK (Jupyter
-  kernel could not start in the agent's sandbox); full-data dry run of `step02 step08` resolves (48 jobs).
-- Not verified: anything on Linux/SLURM; FCS-GX; the y-path of `scripts/run_workflow.sh`; `pre-commit` (not run:
-  without a ruff line-length setting, ruff-format would rewrap all Python files to 88 columns).
+- Software: `environment.yml` (croc_toga2: Snakemake, Nextflow, Python) + container images (`config/containers.yaml`),
+  fetched and tested by `scripts/fetch_containers.sh`. Mac VM (2026-12-09): Python 3.12.16, Snakemake 9.24.0,
+  Nextflow 25.10.4, Apptainer 1.6.0; images BUSCO 6.1.0, OMArk 0.5.0 + OMAmer 2.1.2, RepeatMasker 4.2.6,
+  RepeatModeler 2.0.9, FCS-GX run_gx.py (0.5.5 image), lastz 1.04.52, TOGA2 v2.0.12 (Nextflow 26.10.7 inside,
+  PRANK 8f129f5, IQ-TREE 2.4.0). Lock file: not yet.
+- Checked (2026-12-09, Mac, agent): Snakemake dry run mock `step02 step03 step08` = 55 jobs, full `step02 step08`
+  resolves (placeholder paths); generated shell commands inspected; YAML, bash and Python syntax.
+- `environment.yml` solves (dry run, 2026-12-09) for linux-aarch64 (Mac VM) and linux-64 (Dardel): Nextflow 25.10.4.
+- Checked (2026-12-09, Mac VM, agent): all images start; make_lastz_chains v3.1.7 test data under Nextflow 25.10.4
+  + Apptainer: OK; `toga2.py test` in the TOGA2 image: OK; FCS-GX image sends no usage report as we call it.
+  TOGA2 image rebuilt with bigWigToWig v489 (`logs/fetch_containers_2026-12-09_1954_report.md`, all OK).
+- Mock run in the VM (2026-12-09): steps 04–08 + 10 OK; SpliceAI track check OK (`results/tables/mock/06_*`),
+  SpliceAI used by both TOGA2 runs; step 10 round-trip check OK. Runtimes in `docs/resources.md`.
+- Not verified: Dardel (sandbox images, SLURM), PRANK/IQ-TREE on real gene trees (found by TOGA2, but no mock gene
+  needed them), FCS-GX on data (server only), notebook 09 on the new results; `pre-commit` (ruff line-length open).
 
 ## Open questions
 
 Undecided points. Agents flag these; they don't resolve them.
 
-- Sequence names: step 04 uses renamed copies ('.' -> '_') with a rename table; translating final outputs back to
-  NCBI names is not written yet (needed for the full-data deliverables).
-- make_lastz_chains: keep the 2-line soft-masking patch to v2.0.9, or use v2.0.8 unpatched? (agent: patch)
-- Isoforms: `toga2.relative_length_threshold: 0.8` (prepare-input default) drops isoforms with CDS < 0.8 x the
-  longest. Owner decided "all isoforms": keep the default or set 0 to keep every isoform?
-- Integrate (S2): priority C. siamensis first, accepted classes FI,I,PI,UL (agent's proposal; `config/params.yaml`).
-- Step 08 proteomes: TOGA2 lost/missing genes are currently included (all genes in `query_genes.tsv`; the lost
-  ones can carry internal stops). Keep, or only FI/I/PI/UL for BUSCO/OMArk?
-- Step 08 TOGA2 classes: counted per query gene (class of its best projection) for both S1 and S2, because
-  integrate writes no loss table. TOGA2's own per-reference-gene table exists for S1 only and differs slightly
-  (mock: 58 reference genes vs 57 query genes). Accept this definition?
-- CESAR profile for non-canonical U12 acceptors: the TOGA2 developers use an equiprobable profile since v2.0.8
-  (`test_input/CESAR2.0_profiles/README.md`); prepare-input does not set it. Follow them or keep the default?
-- TOGA2 companion data: TOGA2 can use precomputed intron classes / SpliceAI tracks for genomes in its companion
-  dataset (hgdownload.soe.ucsc.edu); check whether rAllMis1 or Csi_T2T_1.0 are included before computing them.
-- Server: SLURM partition name for TOGA2/chains (`cluster_queue: batch` is a placeholder); internet access for the
-  NCBI taxonomy (OMArk, once) and databases; is the FCS-GX database already there?
-- FCS-GX hits: which actions to apply (after the step 02 report); the cleaning rule is not written yet.
-- Not implemented yet: NCBI-reported BUSCO values as an extra column; contig N50 vs BUSCO figure (comparison
-  genomes not downloaded); figure list to confirm (proposal in `docs/project_context.md`).
-- ruff: add `line-length = 120` (the style used so far) before the first `pre-commit run`?
+- TOGA2 image for Dardel: build on the Mac VM and copy the SIF (proposal), or PDC's `build_container` service?
+- Dardel: partition names (`server`, `chains.cluster_queue`, profile default: `main`/`memory`/`shared` proposed),
+  project account (`SLURM_ACCOUNT`), `busco_genome`'s 3-day limit vs the 24 h partition limit, internet on compute
+  nodes (OMArk taxonomy)?
+- ruff: `line-length = 120` (the style used so far) or the standard 88 (one automatic reformat of all
+  Python files)? Owner leans to 88.
+

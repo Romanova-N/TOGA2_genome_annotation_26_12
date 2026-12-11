@@ -236,11 +236,9 @@ IMPORTANT: I must be able to read, understand and revise all code myself. Simple
   Snakemake rules run on the server, not notebooks. Only the summary step (09) is a notebook.
 - Section 8: comparisons of annotation quality are descriptive (one annotation per genome, no replicates);
   no statistical tests are planned.
-- Section 9 (environments): environments are created from hand-written files on both machines:
-  `environment.yml` (main, `croc_toga2`) and `workflows/envs/*.yml` (one per tool; `toga2.yml` and
-  `lastz_chains.yml` are named environments made by `scripts/install_tools.sh`, the others are built by Snakemake).
-  Lock files are exported on the server, where results are produced (`*.lock.linux-64.yml`), and are only used to
-  recreate environments on Linux. On the Mac, AGAT, OMArk, RepeatModeler and the make_lastz_chains environment use
-  Intel (osx-64) builds via Rosetta: they have no working Apple Silicon build. The Snakefile therefore makes all
-  Snakemake-built environments Intel builds on Apple Silicon (CONDA_SUBDIR=osx-64). UCSC tools elsewhere are pinned
-  to 482.
+- Section 9 (environments): only the main environment comes from conda (`environment.yml`, `croc_toga2`: Snakemake,
+  Nextflow, Python libraries, step 00 tools). Every tool of steps 02–08 runs in an Apptainer container listed in
+  `config/containers.yaml`, pinned by sha256 digest; the TOGA2 image is built from `workflows/containers/toga2.def`.
+  `scripts/fetch_containers.sh` fetches and tests them on each machine. The workflow runs on Linux only: on the Mac
+  inside the Lima VM (amd64 images through Rosetta), on the server with SLURM. Lock files of the main environment
+  are exported on the server (`environment.lock.linux-64.yml`) and are only used to recreate it on Linux.

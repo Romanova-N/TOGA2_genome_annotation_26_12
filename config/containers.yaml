@@ -1,0 +1,31 @@
+# Container images of all tools (Apptainer). scripts/fetch_containers.sh pulls or builds them into the images folder
+# (CONTAINER_IMAGES_DIR in ~/refs.env, default <project>/tools/images) as <name>.sif (Mac VM) or as a sandbox
+# folder <name>/ (PDC Dardel, where SIF files cannot be run). The workflow finds them there by name.
+# Images are pinned by digest (sha256): the same bytes on both machines, even if a tag is moved later.
+# All images are linux/amd64; on the Mac they run in the Lima VM through Rosetta.
+
+images:
+  make_lastz_chains:            # step 05: LASTZ, UCSC chain tools, chainCleaner (one image for every pipeline step)
+    version: "3.1.7"
+    source: docker://ghcr.io/hillerlab/make_lastz_chains@sha256:af6d07b201c2d2c2e8b97f4c45f01c57af15aefb1d05055e6a03983c00f326a0
+  toga2:                        # steps 04, 06, 07: TOGA2 + CESAR2 (patched) + Nextflow + UCSC tools; built here
+    version: "2.0.12"
+    build: workflows/containers/toga2.def   # the developers' image (ghcr.io/hillerlab/toga2_local) stops at 2.0.10
+  busco:                        # step 08
+    version: "6.1.0"
+    source: docker://quay.io/biocontainers/busco@sha256:acf4e2f5bf6eb5c195b4165b4261e233974df5b23795319e2e4185569c9c903c
+  omark:                        # step 08: OMArk + OMAmer (OMAmer version recorded by fetch_containers.sh)
+    version: "0.5.0"
+    source: docker://quay.io/biocontainers/omark@sha256:84413cc19053c5d6452fbff245c9e6980b3f16aabdf991f9e51d7b9f2e0e0843
+  fcs_gx:                       # step 02 (server only: needs the ~470 GiB database in memory)
+    version: "0.5.5"
+    source: docker://quay.io/biocontainers/ncbi-fcs-gx@sha256:724109638efd1f3dd37a72a9fcad3d20ed8e14329a39c62ca565be61108a62c3
+  repeats:                      # step 03: Dfam TE Tools 2.01 (RepeatModeler, RepeatMasker, RMBlast; amd64 digest)
+    version: "tetools 2.01"
+    source: docker://dfam/tetools@sha256:90c47eee3595fc93770a80745d2d14332fbdfe80c625a20397a44bca2a03c006
+
+# make_lastz_chains is a Nextflow pipeline: its code is cloned (this tag) into <project>/tools/ and run by the
+# Nextflow of the main environment; every pipeline step runs in the make_lastz_chains image above.
+make_lastz_chains_pipeline:
+  repository: https://github.com/hillerlab/make_lastz_chains.git
+  tag: v3.1.7

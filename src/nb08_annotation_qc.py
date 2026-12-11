@@ -159,6 +159,40 @@ TOGA2_COLOR_TO_CLASS = {
 TOGA2_CLASS_ORDER = ["FI", "I", "PI", "UL", "L", "M", "PG", "PP"]
 
 
+def toga2_projection_classes(annotation_bed: Path) -> pd.DataFrame:
+    """TOGA2 loss class of every projection in a TOGA2 BED file, read from the BED colour: columns projection, class.
+
+    A gene split over several query scaffolds is one projection in pieces named "<projection>$1", "$2", ...;
+    the suffix is removed. Stops on a colour that is not a known TOGA2 class.
+
+    Used in: toga2_gene_classes, keep_toga2_classes
+    """
+    bed = pd.read_csv(annotation_bed, sep="\t", header=None, usecols=[3, 8], names=["projection", "color"], dtype=str)
+    bed["projection"] = bed["projection"].str.replace(r"\$\d+$", "", regex=True)
+    bed = bed.drop_duplicates()
+    bed["class"] = bed["color"].map(TOGA2_COLOR_TO_CLASS)
+    unknown = bed[bed["class"].isna()]
+    if len(unknown) > 0:
+        raise ValueError(f"{annotation_bed}: unknown TOGA2 colours {sorted(unknown['color'].unique())}")
+    return bed[["projection", "class"]]
+
+
+def keep_toga2_classes(proteins: pd.DataFrame, annotation_bed: Path, classes: list[str]) -> pd.DataFrame:
+    """Keep only proteins whose projection has one of `classes` (e.g. FI, I, PI, UL); adds a column class.
+
+    Lost (L) and missing (M) projections can carry stop codons or gaps; RefSeq protein files have no such genes,
+    so they are left out for BUSCO / OMArk. Every protein must have a class in the BED file.
+
+    Used in: scripts/08_prepare_proteome.py
+    """
+    table = proteins.merge(toga2_projection_classes(annotation_bed), left_on="protein_id", right_on="projection",
+                           how="left").drop(columns="projection")
+    missing = table[table["class"].isna()]
+    if len(missing) > 0:
+        raise ValueError(f"{len(missing)} proteins are not in {annotation_bed}, e.g. {missing['protein_id'].iloc[0]}")
+    return table[table["class"].isin(classes)]
+
+
 def toga2_gene_classes(query_genes: Path, annotation_bed: Path) -> dict[str, int]:
     """Number of query genes per TOGA2 loss class (FI, I, PI, UL, L, M, ...) in a final TOGA2 annotation.
 
@@ -168,14 +202,7 @@ def toga2_gene_classes(query_genes: Path, annotation_bed: Path) -> dict[str, int
 
     Used in: scripts/08_qc_summary.py
     """
-    bed = pd.read_csv(annotation_bed, sep="\t", header=None, usecols=[3, 8], names=["projection", "color"], dtype=str)
-    # A gene split over several query scaffolds is one projection in pieces named "<projection>$1", "$2", ...
-    bed["projection"] = bed["projection"].str.replace(r"\$\d+$", "", regex=True)
-    bed = bed.drop_duplicates()
-    bed["class"] = bed["color"].map(TOGA2_COLOR_TO_CLASS)
-    unknown = bed[bed["class"].isna()]
-    if len(unknown) > 0:
-        raise ValueError(f"{annotation_bed}: unknown TOGA2 colours {sorted(unknown['color'].unique())}")
+    bed = toga2_projection_classes(annotation_bed)
     genes = pd.read_csv(query_genes, sep="\t", dtype=str)
     genes = genes.merge(bed[["projection", "class"]], on="projection", how="left")
     missing = genes[genes["class"].isna()]

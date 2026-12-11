@@ -1,6 +1,0 @@
-# BUSCO (step 08): protein mode for annotations, genome mode (miniprot, default) for the assembly
-channels:
-  - conda-forge
-  - bioconda
-dependencies:
-  - busco=6.1.0
