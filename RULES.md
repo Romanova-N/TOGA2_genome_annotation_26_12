@@ -10,6 +10,9 @@ as possible: usually one sentence, never more than a short paragraph. Notebooks 
 - Explain only what is not obvious from the code or the heading
 - Use the same structure and wording style in every notebook and report
 - Say a thing once, in the place where it belongs
+- Write questions and proposals for me so they stand on their own, for someone who was not in the session:
+  what the choice is, why it matters, the options and their effect, and a recommendation.
+  Explain every tool or term on first use.
 
 ## 2. Python or R
 
@@ -31,8 +34,10 @@ as possible: usually one sentence, never more than a short paragraph. Notebooks 
 - `data/`       `raw/` (read-only), `interim/`, `processed/` — not in git; registry in `data/README.md`
 - `results/`    `figures/`, `tables/` — not in git
 - `logs/`       script logs and reports — not in git
-- `docs/`       project context and `notes.md` (dated decision log)
+- `docs/`       project context, `methods.md` (section 9) and `notes.md` (dated decision log)
 - `HANDOFF.md`  current state and next step
+- `README.md`   a user manual, in this order: what the project does, one-time setup, the one command that runs it,
+  its options, where the results are, the layout. Internals belong in code comments and `docs/`.
 
 ## 4. File naming: analysis prefix
 
@@ -67,6 +72,9 @@ Also:
 - State assumptions explicitly (e.g. "assuming 1:1 orthologs only")
 - Choices that affect conclusions are mine: QC thresholds, normalization, integration method,
   clustering resolution, cell type annotation, statistical tests. Propose options with trade-offs.
+- When proposing a threshold, filter or other choice, show what each option does to the real data
+  (e.g. counts kept and removed), not only in words
+- If my stated reason or expectation for a choice does not hold, say so and give the correct one before acting
 - Items under "Open questions" in `HANDOFF.md` are undecided: flag them, don't resolve them
 
 ## 6. Data and metadata
@@ -76,6 +84,8 @@ Also:
 - Sample information comes only from the sample sheet in `metadata/` (documented in `metadata/README.md`).
   Never infer a sample's meaning (condition, time point, species, replicate) from its identifier or file name.
 - Do not silently subsample or drop cells, genes, samples or metadata columns; log what was removed, how many, and why
+- Refer to compute resources generically ("the server", "the cluster") in files tracked by git. Site-specific names
+  (institutions, clusters, partitions, accounts, paths) go only in `*.private.*` files or `refs.env`.
 - Never write sample-level details or unpublished results into files tracked by git unless I approved it.
   Sensitive notes go in `*.private.*` files, which are not in git.
 
@@ -133,6 +143,17 @@ Also:
   `mamba env export > environment.lock.yml` (commit it with the result)
 - End each notebook by printing package versions
   (Python: `session_info.show()`; R: `sessionInfo()`)
+- Parameter values stated in methods or used for decisions come from what the tool recorded for the run
+  (saved arguments, logs) or from its source code; help texts can be outdated
+
+Methods text (`docs/methods.md`):
+- A publication-ready methods text from which another person can rebuild the analysis without the code:
+  data with accessions, every step in run order, tool versions, parameters, and verified citations
+- Label every setting: [default] (the tool's default or recommended procedure), [custom] (changed on purpose,
+  with the reason) or [project] (own processing, no tool default exists); end with a table of all deviations
+  from defaults
+- Update it in the same change as the code, parameter or decision it describes; values known only after the
+  full run are marked [TO FILL]
 
 ## 10. Notebooks
 
@@ -186,6 +207,9 @@ Functions are organised in three levels, the same way in both languages:
 - Scripts in `scripts/` are thin: they parse arguments, call functions, and write outputs
 - Heavy, fixed, repeated steps (alignment, counting, reference building, OrthoFinder) go into a workflow
   in `workflows/` once they are stable; exploratory analysis stays in notebooks
+- A workflow runs completely with one command and a sensible default (e.g. `bash scripts/run_workflow.sh <data>`).
+  Parts are left out with named modes (e.g. `no_qc`), not by listing targets; single steps stay available as an
+  advanced option. Unknown options stop with a clear message.
 
 Every script writes two logs per run to `logs/`, both with the step prefix and a timestamp:
 
@@ -220,6 +244,8 @@ IMPORTANT: I must be able to read, understand and revise all code myself. Simple
 - No defensive code for situations that cannot happen; handle real errors with a clear message
 - Comments explain biological reasoning, statistical choices and data quirks; not what the next line does
 - Python formatting is enforced by `ruff` (pre-commit); in R follow the tidyverse style guide
+- Use the standard settings of tools and communities (formatters, linters, file formats) unless there is a
+  stated reason not to
 - When in doubt between two solutions, choose the one a biologist with basic programming would understand
 
 ## 15. Git
@@ -234,6 +260,8 @@ IMPORTANT: I must be able to read, understand and revise all code myself. Simple
 - Section 7 (single-cell conventions) does not apply: this project has no single-cell data.
 - Sections 6 and 10: the "sample sheet" is `metadata/genomes.tsv` (genomes and their roles); most steps are
   Snakemake rules run on the server, not notebooks. Only the summary step (09) is a notebook.
+- Sections 3 and 11: no R code; the `R/` folder was removed (2026-12-11). If R is needed later, recreate
+  `R/common.R` and `R/plotting.R` as in section 11.
 - Section 8: comparisons of annotation quality are descriptive (one annotation per genome, no replicates);
   no statistical tests are planned.
 - Section 9 (environments): only the main environment comes from conda (`environment.yml`, `croc_toga2`: Snakemake,

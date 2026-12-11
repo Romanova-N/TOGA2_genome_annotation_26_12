@@ -1,6 +1,7 @@
 """Step 10: copies of a TOGA2 setting's annotation files with the query's NCBI sequence names.
 
-Called by the workflow (rule ncbi_names), once per setting (S1 = TOGA2 with C. siamensis, S2 = integrated):
+Called by the workflow (rule ncbi_names), once per setting (S1 = TOGA2 with C. siamensis, S2 = with the alligator,
+S3 = both integrated):
     python scripts/10_ncbi_names.py --dataset mock --setting S1 --names 04_<query>_sequence_names.tsv
         --sizes 07_<query>_sequence_sizes.tsv --toga2-folder data/interim/mock/06_<reference>_toga2
         --out-folder data/processed/mock/10_S1_ncbi_names
@@ -20,8 +21,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.common import md5_of, start_step_log, write_step_report  # noqa: E402
-from src.nb10_ncbi_names import open_text, read_name_table, rebuild_bigbed, translate_file  # noqa: E402
+from src.common import md5_of, start_step_log, write_step_report
+from src.nb10_ncbi_names import open_text, read_name_table, rebuild_bigbed, translate_file
 
 # TOGA2 output files (relative to its output folder) that contain query sequence names, and their format
 FILES = {
@@ -52,8 +53,13 @@ def main() -> None:
     try:
         names = read_name_table(args.names)
         n_renamed = sum(safe != original for safe, original in names.items())
-        log.info("name table %s md5 %s: %d sequences, %d renamed in step 04", args.names, md5_of(args.names),
-                 len(names), n_renamed)
+        log.info(
+            "name table %s md5 %s: %d sequences, %d renamed in step 04",
+            args.names,
+            md5_of(args.names),
+            len(names),
+            n_renamed,
+        )
         if not (args.toga2_folder / REQUIRED).exists():
             raise FileNotFoundError(f"{args.toga2_folder / REQUIRED} is missing")
         args.out_folder.mkdir(parents=True, exist_ok=True)
@@ -78,10 +84,14 @@ def main() -> None:
             rows.append(f"| `{file_name}` | {counts['lines']} | {counts['lines_translated']} | {counts['sequences']} |")
         report += [
             "## What was done\n",
-            f"- Setting {args.setting}: TOGA2 files from `{args.toga2_folder}` copied with the query's NCBI sequence "
-            f"names (step 04 table: {len(names)} sequences, {n_renamed} of them renamed '.' -> '_').",
-            "- Check: each translated file, translated back with the reversed table, is identical to TOGA2's file; "
-            "a name missing from the table stops the step.",
+            (
+                f"- Setting {args.setting}: TOGA2 files from `{args.toga2_folder}` copied with the query's NCBI sequence "
+                f"names (step 04 table: {len(names)} sequences, {n_renamed} of them renamed '.' -> '_')."
+            ),
+            (
+                "- Check: each translated file, translated back with the reversed table, is identical to TOGA2's file; "
+                "a name missing from the table stops the step."
+            ),
             "\n## Files\n",
             "| TOGA2 file | lines | lines with a changed name | sequences |",
             "|---|---|---|---|",
@@ -104,8 +114,9 @@ def main() -> None:
             bb_out = args.out_folder / f"10_{args.setting}_{bb_in.name}"
             counts = rebuild_bigbed(bb_in, bb_out, kind, names, sizes_out)
             log.info("%s -> %s (%s): %s; md5 %s", bb_in, bb_out, kind, counts, md5_of(bb_out))
-            browser_rows.append(f"| `{bb_out.name}` ({kind}) | {counts['records']} records | "
-                                f"{counts['names_in_other_columns']} |")
+            browser_rows.append(
+                f"| `{bb_out.name}` ({kind}) | {counts['records']} records | {counts['names_in_other_columns']} |"
+            )
             for index_file in sorted(browser_in.glob(bb_in.stem + ".ix*")):
                 index_out = args.out_folder / f"10_{args.setting}_{index_file.name}"
                 shutil.copyfile(index_file, index_out)
@@ -114,8 +125,10 @@ def main() -> None:
             report.append("\n**Caveat**: TOGA2 wrote no decorator track (inactivating mutations) for this setting.")
         report += [
             "\n## UCSC browser files\n",
-            "Rebuilt with TOGA2's own bedToBigBed options and schemas; sequence names also replaced inside other "
-            "columns (query region, HTML exon alignment, decorated item). Same round-trip check as above.\n",
+            (
+                "Rebuilt with TOGA2's own bedToBigBed options and schemas; sequence names also replaced inside other "
+                "columns (query region, HTML exon alignment, decorated item). Same round-trip check as above.\n"
+            ),
             "| file | size | names replaced outside column 1 |",
             "|---|---|---|",
             *browser_rows,

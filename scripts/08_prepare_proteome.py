@@ -18,10 +18,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pandas as pd  # noqa: E402
+import pandas as pd
 
-from src.common import md5_of, start_step_log, write_step_report  # noqa: E402
-from src.nb08_annotation_qc import (  # noqa: E402
+from src.common import md5_of, start_step_log, write_step_report
+from src.nb08_annotation_qc import (
     cds_structure_from_bed12,
     cds_structure_from_gff,
     keep_toga2_classes,
@@ -81,13 +81,19 @@ def main() -> None:
             log.info("output %s md5 %s", path, md5_of(path))
         report += [
             "## What was done\n",
-            f"- {args.annotation_id} ({args.kind}): {len(proteins)} proteins of {summary['genes']} genes in; "
-            f"longest protein per gene kept -> {summary['genes']} proteins.{class_note}",
-            f"- Median protein length {summary['median_protein_length']}, median coding exons "
-            f"{summary['median_coding_exons']}, single-coding-exon fraction "
-            f"{summary['single_coding_exon_fraction']:.3f}.",
-            f"- Proteins with an internal stop ('*'): {summary['proteins_with_internal_stop']}; proteins without "
-            f"structure in the annotation file: {summary['proteins_without_structure']}.",
+            (
+                f"- {args.annotation_id} ({args.kind}): {len(proteins)} proteins of {summary['genes']} genes in; "
+                f"longest protein per gene kept -> {summary['genes']} proteins.{class_note}"
+            ),
+            (
+                f"- Median protein length {summary['median_protein_length']}, median coding exons "
+                f"{summary['median_coding_exons']}, single-coding-exon fraction "
+                f"{summary['single_coding_exon_fraction']:.3f}."
+            ),
+            (
+                f"- Proteins with an internal stop ('*'): {summary['proteins_with_internal_stop']}; proteins without "
+                f"structure in the annotation file: {summary['proteins_without_structure']}."
+            ),
             "\n## Output files\n",
             f"- `{args.out_faa}`",
             f"- `{args.out_stats}`",

@@ -31,7 +31,7 @@ cd <project folder> && mamba env create -f environment.yml
 mamba activate croc_toga2
 export REFS_ENV=<Mac home>/Server/ref_sequences/refs.env
 bash scripts/fetch_containers.sh             # once: images as .sif, builds TOGA2, runs the tools' test data
-bash scripts/run_workflow.sh step10 mock step06 step08   # mock run, steps 04-08 + 10 (no step 02/03 on mock)
+bash scripts/run_workflow.sh mock          # mock run: all steps used (01, 04-08, 10); modes in README.md
 ```
 
 From a Mac terminal without entering the VM (`.bashrc` is not read then, so give both settings explicitly):
@@ -55,7 +55,7 @@ bash scripts/fetch_containers.sh --format sandbox --toga2-sif <copied toga2.sif>
 
 Also needed once:
 
-- **FCS-GX database** (~470 GiB; only step 02), with the download program in the FCS-GX image (**untested**):
+- **FCS-GX database** (~470 GiB; only for mode `with_fcs`, step 02), with the download program in the FCS-GX image (**untested**):
   `apptainer exec --bind "$FCS_GX_DB_DIR" <images>/fcs_gx sync_files.py get --mft
   https://ftp.ncbi.nlm.nih.gov/genomes/TOOLS/FCS/database/latest/all.manifest --dir "$FCS_GX_DB_DIR"`.
   Rerunning resumes and checks the files.
@@ -72,38 +72,39 @@ head process, a light local job) must keep running while the SLURM jobs run.
 ```bash
 tmux new -s croc
 module load PDC/<version> apptainer && mamba activate croc_toga2
-bash scripts/run_workflow.sh step10 mock step06 step08
+bash scripts/run_workflow.sh mock
 ```
 
-Step 02 (FCS-GX) runs on the full data only (owner, 2026-12-09); step 03 is not run at all (existing soft-masking
-kept).
+The optional steps 02 (FCS-GX) and 03 (repeat masking) are not part of the default run; add them with the modes
+`with_fcs` / `with_repeat_masking` (README.md). This project does not use them: NCBI's FCS-GX screen of the query
+is clean, and the existing soft-masking is kept.
 
 ## 4. Full run
 
-Every command first prints the jobs it would run. If heavy jobs are among them, it lists them and asks
+```bash
+bash scripts/run_workflow.sh full           # all steps used (01, 04-08, 10); modes in README.md
+```
+
+The command first prints the jobs it would run. If heavy jobs are among them, it lists them and asks
 `Start these heavy jobs? [y/N]`; anything but `y` stops. Without a terminal (e.g. inside `sbatch`) it never
-starts them.
+starts them. To check results in between, the steps can also be run one at a time, in this order (each command
+also runs the earlier steps it needs):
 
 | Order | Command | Heavy jobs (asks first) | Rough need (full data) |
 |---|---|---|---|
-| 1 | `bash scripts/run_workflow.sh step01 full` | – | minutes |
-| 2 | `bash scripts/run_workflow.sh step02 full` | FCS-GX | 48 CPUs, 512 GiB node, ≤ 1 h |
-| – | **owner reviews** `logs/full/02_fcs_gx_summary_*_report.md` and decides on cleaning | | |
-| 3 | `bash scripts/run_workflow.sh step05 full` | LASTZ chains ×2 | ~1,000–3,000 small SLURM jobs; 0.5–3 days |
-| 4 | `bash scripts/run_workflow.sh step06 full` | SpliceAI, TOGA2 run ×2 | one whole-node job each; ≤ 24 h each |
-| 5 | `bash scripts/run_workflow.sh step07 full` | – | < 1 h |
-| 6 | `bash scripts/run_workflow.sh step08 full` | – | hours (BUSCO genome mode longest) |
-| 7 | `bash scripts/run_workflow.sh step10 full` | – | minutes |
+| 1 | `bash scripts/run_workflow.sh full step01` | – | minutes |
+| 2 | `bash scripts/run_workflow.sh full step05` | LASTZ chains ×2 | ~1,000–3,000 small SLURM jobs; 0.5–3 days |
+| 3 | `bash scripts/run_workflow.sh full step06` | SpliceAI, TOGA2 run ×2 | one whole-node job each; ≤ 24 h each |
+| 4 | `bash scripts/run_workflow.sh full step07` | – | < 1 h |
+| 5 | `bash scripts/run_workflow.sh full step08` | – | hours (BUSCO genome mode longest) |
+| 6 | `bash scripts/run_workflow.sh full step10` | – | minutes |
 
 Step 06 checks SpliceAI twice: before the TOGA2 runs it reads the SpliceAI tracks the way TOGA2 does and **stops**
 if TOGA2 could not read them (`logs/full/06_check_spliceai_tracks_*_report.md`); after each run it counts the splice
 sites with SpliceAI support (`results/tables/full/06_*_spliceai_support.tsv`; 0 = SpliceAI not used).
 
-Step 04 runs automatically as part of step 05. Step 03 (repeat masking) is not run on the full data (decision
-2026-12-08).
-
-**If FCS-GX finds contamination that you decide to remove**, the later steps must use the cleaned assembly: a
-cleaning rule is not written yet (open question).
+Step 04 runs automatically as part of step 05. Mode `no_spliceai_check` skips both checks (decide before the
+TOGA2 runs).
 
 ### Interruptions
 
@@ -113,10 +114,11 @@ start again from their beginning.
 ### Where results appear
 
 - Reports for each step: `logs/full/NN_*_report.md`; tool logs: `logs/full/NN_*.log`
-- TOGA2 settings: S1 = `data/interim/full/06_csia_Csi_T2T_1.0_toga2/`, S2 = `data/interim/full/07_S2_integrated/`
+- TOGA2 settings: S1 = `data/interim/full/06_csia_Csi_T2T_1.0_toga2/`, S2 = `data/interim/full/06_amis_rAllMis1_toga2/`,
+  S3 = `data/interim/full/07_S3_integrated/`
 - QC table: `results/tables/full/08_annotation_qc.tsv`; summary notebook: `notebooks/09_summary.ipynb`
 - Final annotation files with NCBI sequence names (step 10): `data/processed/full/10_S1_ncbi_names/`,
-  `data/processed/full/10_S2_ncbi_names/` (BED, GTF, pseudogenes, inactivating mutations; proteins and gene tables
+  `10_S2_ncbi_names/`, `10_S3_ncbi_names/` (BED, GTF, pseudogenes, inactivating mutations; proteins and gene tables
   stay in the TOGA2 folders above, they contain no sequence names)
 
 ## 5. Resources Snakemake requests per job (SLURM)

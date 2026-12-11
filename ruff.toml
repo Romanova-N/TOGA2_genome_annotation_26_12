@@ -1,0 +1,9 @@
+# Settings for ruff, the Python linter/formatter run by pre-commit (.pre-commit-config.yaml). Ruff's default rules
+# apply, with these project exceptions:
+# - line length 120 instead of 88: the style this project's code is written in (owner, 2026-12-11)
+# - BLE001 (catching every Exception) is allowed: each script catches any error on purpose, logs the traceback and
+#   still writes its report with the failure stated (RULES.md section 12)
+line-length = 120
+
+[lint]
+ignore = ["BLE001"]

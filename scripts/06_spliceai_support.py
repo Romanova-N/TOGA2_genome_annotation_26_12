@@ -14,8 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.common import md5_of, start_step_log, write_step_report  # noqa: E402
-from src.nb06_spliceai_checks import spliceai_support  # noqa: E402
+from src.common import md5_of, start_step_log, write_step_report
+from src.nb06_spliceai_checks import spliceai_support
 
 
 def main() -> None:
@@ -45,8 +45,10 @@ def main() -> None:
         report += [
             verdict,
             "\n## What was done\n",
-            f"- TOGA2 run with {args.reference}: splice sites in `{args.exon_meta}` (first acceptor and last donor "
-            "of each transcript left out), counted by SpliceAI probability.",
+            (
+                f"- TOGA2 run with {args.reference}: splice sites in `{args.exon_meta}` (first acceptor and last donor "
+                "of each transcript left out), counted by SpliceAI probability."
+            ),
             "\n## Numbers\n",
             "| site | sites | probability > 0 | probability >= 0.5 | TOGA2 labels |",
             "|---|---|---|---|---|",

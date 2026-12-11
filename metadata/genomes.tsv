@@ -1,7 +1,7 @@
 genome_id	species	role	assembly_accession	assembly_level	annotation	annotation_provider
 crhom_ASM3850303v1	Crocodylus rhombifer	query	GCA_038503035.1	Scaffold	none (made in this project)	this project
-csia_Csi_T2T_1.0	Crocodylus siamensis	reference_S1_S2;comparison	GCF_062067050.1	Complete Genome	GCF_062067050.1-RS_2026_11	NCBI RefSeq
-amis_rAllMis1	Alligator mississippiensis	reference_S2;comparison	GCF_030867095.1	Chromosome	GCF_030867095.1-RS_2023_09	NCBI RefSeq
+csia_Csi_T2T_1.0	Crocodylus siamensis	reference_S1_S3;comparison	GCF_062067050.1	Complete Genome	GCF_062067050.1-RS_2026_11	NCBI RefSeq
+amis_rAllMis1	Alligator mississippiensis	reference_S2_S3;comparison	GCF_030867095.1	Chromosome	GCF_030867095.1-RS_2023_09	NCBI RefSeq
 csia_ASM5211081v1	Crocodylus siamensis	comparison	GCF_052110815.1	Chromosome	GCF_052110815.1-RS_2026_11	NCBI RefSeq
 asin_ASM45574v1	Alligator sinensis	comparison	GCF_000455745.1	Scaffold	NCBI Alligator sinensis Annotation Release 102	NCBI RefSeq
 cpor_CroPor_comp1	Crocodylus porosus	comparison	GCF_001723895.1	Scaffold	NCBI Crocodylus porosus Annotation Release 100	NCBI RefSeq

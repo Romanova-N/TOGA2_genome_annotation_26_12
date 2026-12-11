@@ -1,10 +1,11 @@
 # Main workflow (steps 01-08 and 10). Run from the project folder, in the croc_toga2 environment, on Linux:
-# the Mac runs it inside the Lima VM 'apptainer', the server (PDC Dardel) after 'module load apptainer'.
-# Full data: start through scripts/run_workflow.sh, which asks before heavy jobs. Direct use:
-#   Mac VM, mock data:  snakemake -s workflows/Snakefile --profile workflows/profiles/local <target> --config dataset=mock
-#   Server, full data:  snakemake -s workflows/Snakefile --profile workflows/profiles/slurm <target> --config dataset=full
-# Targets: step01, step02 (server only), step03, step04, step05, step06, step07, step08, step10 (09 is a notebook).
-# --config must come last. Add -n for a dry run.
+# the Mac runs it inside the Lima VM 'apptainer', the server after 'module load apptainer'.
+# Start it with scripts/run_workflow.sh (asks before heavy full-data jobs):
+#   bash scripts/run_workflow.sh <mock|full> [mode]
+# Default target 'all' = steps 01, 04-08, 10; a mode leaves parts out or adds steps 02/03 (see MODES below).
+# Single steps as targets: step01, step02 (server only), step03, step04, step05, step06, step07, step08, step10.
+# Direct use: snakemake -s workflows/Snakefile --profile workflows/profiles/<local|slurm> [target]
+#   --config dataset=<mock|full> mode=<mode>      (--config must come last; add -n for a dry run)
 # Outputs: data/interim/<dataset>/NN_*, data/processed/<dataset>/10_* (final annotation, NCBI names),
 #          results/tables/<dataset>/NN_*, logs/<dataset>/NN_*
 # Tools run in Apptainer containers (config/containers.yaml), fetched once with scripts/fetch_containers.sh.
@@ -31,6 +32,33 @@ OUT = f"data/interim/{DATASET}"
 TABLES = f"results/tables/{DATASET}"
 LOGS = f"logs/{DATASET}"
 
+# Run mode: what the default target 'all' leaves out or adds. Modes can be joined with commas
+# (e.g. no_qc,no_ncbi_naming or with_fcs,with_repeat_masking).
+#   all                 steps 01, 04-08, 10 (the query's existing soft-masking is used; its contamination screen is
+#                       checked by the user beforehand, e.g. NCBI's FCS report of the assembly)
+#   no_qc               without the quality checks: step 01 (assembly statistics) and step 08 (BUSCO, OMArk, QC table)
+#   no_ncbi_naming      without step 10 (final files with the query's NCBI sequence names)
+#   no_spliceai_check   without step 06's two SpliceAI checks (before TOGA2: can TOGA2 read the tracks; after: how
+#                       many splice sites have SpliceAI support)
+#   with_fcs            adds step 02: FCS-GX contamination screen of the query (report only; nothing is removed;
+#                       needs the FCS-GX database and a 512 GiB node, also for the mock data)
+#   with_repeat_masking adds step 03: RepeatModeler + RepeatMasker for the genomes in repeat_masking.genomes
+#                       (config/params.yaml); steps 04-10 then use the newly soft-masked FASTA of those genomes.
+#                       Decide beforehand with the masking check of step 01 (target step01).
+MODES = ["all", "no_qc", "no_ncbi_naming", "no_spliceai_check", "with_fcs", "with_repeat_masking"]
+MODE = [mode for mode in str(config.get("mode", "all")).split(",") if mode]
+if not MODE or any(mode not in MODES for mode in MODE):
+    raise ValueError(f"mode must be one of {', '.join(MODES)} (several joined by commas), not {config['mode']}")
+SKIP_QC = "no_qc" in MODE
+SKIP_NCBI_NAMING = "no_ncbi_naming" in MODE
+SKIP_SPLICEAI_CHECK = "no_spliceai_check" in MODE
+WITH_FCS = "with_fcs" in MODE
+WITH_REPEAT_MASKING = "with_repeat_masking" in MODE
+# The check before TOGA2 is an input of the TOGA2 runs, so it is not removed (Snakemake would then rerun TOGA2 when
+# the mode changes): with no_spliceai_check it only writes "not checked". A shell global, not a rule param, for the
+# same reason: a changed param would rerun the check and, after it, TOGA2.
+SPLICEAI_CHECK_SKIP = "--skip" if SKIP_SPLICEAI_CHECK else ""
+
 # Nextflow executor of make_lastz_chains ('auto': slurm where SLURM is installed (server), otherwise local (Mac VM))
 if config["chains"]["executor"] == "auto":
     config["chains"]["executor"] = "slurm" if shutil.which("sbatch") else "local"
@@ -38,9 +66,25 @@ if config["chains"]["executor"] == "auto":
 GENOME_SHEET = read_genome_sheet()
 QUERY = genomes_with_role(GENOME_SHEET, "query")[0]
 REFERENCES = [
-    genomes_with_role(GENOME_SHEET, "reference_S1_S2")[0],
-    genomes_with_role(GENOME_SHEET, "reference_S2")[0],
+    genomes_with_role(GENOME_SHEET, "reference_S1_S3")[0],
+    genomes_with_role(GENOME_SHEET, "reference_S2_S3")[0],
 ]
+
+# The three annotation settings (owner, 2026-12-11) and the folder of each one's TOGA2 output:
+#   S1 = TOGA2 with C. siamensis (step 06), S2 = TOGA2 with A. mississippiensis (step 06),
+#   S3 = both runs combined by toga2.py integrate, C. siamensis first in ties (step 07)
+SETTINGS = ["S1", "S2", "S3"]
+
+
+def setting_folder(setting):
+    """TOGA2 output folder of an annotation setting (S1, S2 or S3)."""
+    folders = {
+        "S1": f"{OUT}/06_{REFERENCES[0]}_toga2",
+        "S2": f"{OUT}/06_{REFERENCES[1]}_toga2",
+        "S3": f"{OUT}/07_S3_integrated",
+    }
+    return folders[setting]
+
 
 
 def genome_fasta(genome_id):
@@ -50,6 +94,14 @@ def genome_fasta(genome_id):
     if genome_id == QUERY:
         return str(read_refs(["CRHOM_GENOME_FA"])["CRHOM_GENOME_FA"])
     return str(raw_file(genome_id, "_genomic.fna.gz"))
+
+
+def masked_fasta(genome_id):
+    """Genome FASTA used from step 04 on: the step 03 soft-masked copy in mode with_repeat_masking (for the genomes in
+    repeat_masking.genomes), otherwise the original FASTA with its existing soft-masking."""
+    if WITH_REPEAT_MASKING and genome_id in config["repeat_masking"]["genomes"]:
+        return f"{OUT}/03_{genome_id}_softmasked.fa"
+    return genome_fasta(genome_id)
 
 
 def reference_gff(genome_id):
@@ -146,6 +198,23 @@ def heavy_guard(rule_name):
         return ""
     return (f"echo 'Heavy full-data job {rule_name} needs confirmation: start it with scripts/run_workflow.sh' >&2;"
             " exit 1; ")
+
+
+# ---- Default target -------------------------------------------------------------------------------------------
+# First rule = what Snakemake builds when no target is named. Steps 04 and 05 are pulled in as inputs of step 06,
+# step 03 (mode with_repeat_masking) as input of step 04.
+
+
+rule all:
+    input:
+        [] if SKIP_QC else f"{TABLES}/01_assembly_stats.tsv",
+        f"{TABLES}/02_fcs_gx_hits.tsv" if WITH_FCS else [],
+        f"{TABLES}/03_repeat_masking_summary.tsv" if WITH_REPEAT_MASKING else [],
+        [f"{OUT}/06_{g}_toga2/query_annotation.bed" for g in REFERENCES],
+        [] if SKIP_SPLICEAI_CHECK else [f"{TABLES}/06_{g}_spliceai_support.tsv" for g in REFERENCES],
+        f"{setting_folder('S3')}/query_annotation.bed",
+        [] if SKIP_QC else f"{TABLES}/08_annotation_qc.tsv",
+        [] if SKIP_NCBI_NAMING else [f"data/processed/{DATASET}/10_{s}_ncbi_names" for s in SETTINGS],
 
 
 include: "rules/01_assembly_stats.smk"

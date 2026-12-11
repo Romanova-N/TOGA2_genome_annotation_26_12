@@ -4,11 +4,12 @@ sequences are read twice inside the TOGA2 container:
   2. with plain 'bigWigToWig -chrom=<sequence>' (shows whether the predictions themselves are there)
 TOGA2 hides failures of (1) and then runs without SpliceAI, so this check makes them visible.
 With --stop-if-unreadable (the workflow sets it for the full data) the step fails when TOGA2 could not read any track;
-otherwise the result is only reported.
+otherwise the result is only reported. With --skip (run mode no_spliceai_check) nothing is read: the table and the
+report only say "not checked".
 
 Called by the workflow (rule toga2_spliceai_check):
     python scripts/06_check_spliceai_tracks.py --dataset mock --spliceai-dir <dir with the 4 .bw> --sizes <sizes.tsv>
-        --n-sequences 5 --min-prob 0.5 --bigwigtowig "<container prefix> bigWigToWig" --out-table <tsv>
+        --n-sequences 5 --min-prob 0.5 --bigwigtowig "<container prefix> bigWigToWig" --out-table <tsv> [--skip]
 """
 
 import argparse
@@ -18,10 +19,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pandas as pd  # noqa: E402
+import pandas as pd
 
-from src.common import run_command, start_step_log, write_step_report  # noqa: E402
-from src.nb06_spliceai_checks import longest_sequences, plain_wig_values, read_toga2_style  # noqa: E402
+from src.common import run_command, start_step_log, write_step_report
+from src.nb06_spliceai_checks import longest_sequences, plain_wig_values, read_toga2_style
 
 TRACKS = ["spliceAiDonorPlus", "spliceAiDonorMinus", "spliceAiAcceptorPlus", "spliceAiAcceptorMinus"]
 
@@ -32,24 +33,43 @@ def main() -> None:
     parser.add_argument("--spliceai-dir", required=True, type=Path)
     parser.add_argument("--sizes", required=True, type=Path, help="query sequence sizes (name, length)")
     parser.add_argument("--n-sequences", required=True, type=int)
-    parser.add_argument("--min-prob", required=True, type=float, help="TOGA2's --min_splice_prob (default 0.5)")
+    parser.add_argument(
+        "--min-prob",
+        required=True,
+        type=float,
+        help="count sites with probability >= this (report only; TOGA2's --min_splice_prob, default 0.02, stays)",
+    )
     parser.add_argument("--bigwigtowig", required=True, help="command that runs bigWigToWig (in the TOGA2 container)")
     parser.add_argument("--out-table", required=True, type=Path)
     parser.add_argument("--stop-if-unreadable", action="store_true")
+    parser.add_argument("--skip", action="store_true", help="run mode no_spliceai_check: write 'not checked' only")
     args = parser.parse_args()
 
     log, log_path, report_path = start_step_log("06_check_spliceai_tracks", args.dataset)
     report = []
     status = "FAILED"
     readable = False
+    if args.skip:
+        pd.DataFrame({"track": TRACKS, "toga2_read": "not checked (mode no_spliceai_check)"}).to_csv(
+            args.out_table, sep="\t", index=False
+        )
+        report = [
+            (
+                "**Not checked** (run mode no_spliceai_check): TOGA2 runs without knowing whether it can read the SpliceAI "
+                "tracks."
+            ),
+            "\n## Output files\n",
+            f"- `{args.out_table}`",
+        ]
+        write_step_report(report_path, "06_check_spliceai_tracks", args.dataset, "SKIPPED", report)
+        return
     try:
         work = args.out_table.with_suffix(".tmp")
         work.mkdir(parents=True, exist_ok=True)
         sequences = longest_sequences(args.sizes, args.n_sequences)
         bed = work / "sequences.bed"
         with open(bed, "w") as handle:
-            for row in sequences.itertuples(index=False):
-                handle.write(f"{row.name}\t0\t{row.length}\n")
+            handle.writelines(f"{row.name}\t0\t{row.length}\n" for row in sequences.itertuples(index=False))
         rows = []
         for track in TRACKS:
             bigwig = (args.spliceai_dir / f"{track}.bw").resolve()
@@ -85,7 +105,9 @@ def main() -> None:
         )
         predictions_present = bool((table[f"plain_sites_at_least_{args.min_prob}"] > 0).all())
         if readable:
-            verdict = "**TOGA2 can read the SpliceAI tracks**: its own read command returns splice sites on every track."
+            verdict = (
+                "**TOGA2 can read the SpliceAI tracks**: its own read command returns splice sites on every track."
+            )
         else:
             verdict = (
                 "**TOGA2 CANNOT read the SpliceAI tracks**: its read command ('bigWigToWig -bed=... -header') fails or "
@@ -100,9 +122,12 @@ def main() -> None:
         report += [
             verdict,
             "\n## What was done\n",
-            f"- The {len(sequences)} longest query sequences ({int(sequences['length'].sum()):,} bp) read from each "
-            f"SpliceAI track in `{args.spliceai_dir}`: (1) with TOGA2's command and parsing, (2) with plain "
-            f"bigWigToWig. Sites counted at probability >= {args.min_prob} (TOGA2's default --min_splice_prob).",
+            (
+                f"- The {len(sequences)} longest query sequences ({int(sequences['length'].sum()):,} bp) read from each "
+                f"SpliceAI track in `{args.spliceai_dir}`: (1) with TOGA2's command and parsing, (2) with plain "
+                f"bigWigToWig. Sites counted at probability >= {args.min_prob} (report only; TOGA2 uses its default "
+                "--min_splice_prob 0.02)."
+            ),
             "\n## Numbers\n",
             "| " + " | ".join(table.columns) + " |",
             "|" + "---|" * len(table.columns),

@@ -20,19 +20,19 @@ to a few hundred proteins each; 10 threads. Confidence is low to moderate; the f
 
 | Step | What runs locally | Estimate |
 |---|---|---|
-| One-time setup (not part of the run) | create conda env; build TOGA2 (if it builds on macOS); download references, BUSCO lineage, OMAmer database | ~1–3 h, mostly download time |
+| One-time setup (not part of the run) | create the Lima VM and the conda env `croc_toga2`; `scripts/fetch_containers.sh` (pull the images, build the TOGA2 image, clone make_lastz_chains, run both tools' test data); download references, BUSCO lineage, OMAmer database | not timed (2026-12-09: several attempts in one afternoon); downloads dominate |
 | 00 mock data | region choice, minimap2 of the region vs the whole query, subsetting | **measured: 1.5 min**, peak RAM ~7 GB (minimap2 index of the query) |
 | 01 assembly stats + masking check | mock and full (query + both references) | **measured: < 1 min mock, 3 min full** |
-| 02 FCS-GX | not run locally; code tested on an example report | – |
-| 03 RepeatModeler + RepeatMasker | real run on the mock query | 0.5–3 h |
+| 02 FCS-GX (optional, mode `with_fcs`) | not run locally; code tested on an example report | – |
+| 03 RepeatModeler + RepeatMasker (optional, mode `with_repeat_masking`) | not run so far; would run on the mock query | 0.5–3 h (estimate) |
 | 04 reference preparation | `prepare-input`, 2bit files | **measured, VM: < 1 min** |
 | 05 LASTZ chains | 2 pairs (query vs each reference region) | **measured, VM: 21 min per reference, both in parallel** (make_lastz_chains v3.1.7). The old conda run (v2.0.9) took ~9 h, almost all in its fill step |
 | 06 TOGA2 | SpliceAI on the query, then 2 runs (C. siamensis, A. mississippiensis) | **measured, VM: SpliceAI 37 min (8 jobs); each TOGA2 run 2.8 min**, now with SpliceAI data and PRANK/IQ-TREE available (no gene-tree job was needed on the mock). Old conda run: SpliceAI 6.8 min (native arm64) |
 | 07 TOGA2 integrate | – | **measured, VM: < 1 min** |
 | 08 QC | BUSCO proteins + genome mode, OMArk, gene stats | **measured, VM:** BUSCO protein mode 1.5–2.3 min per proteome; BUSCO genome mode 3.1 min; OMArk 1.8 min per proteome (+1.1 min once for the NCBI taxonomy). One hmmsearch crashed once under Rosetta (not reproducible; `docs/notes.md`). Old conda run: BUSCO protein mode up to 4.7 h while chain jobs ran in parallel |
 | 09 summary notebook | table + figures | < 5 min |
-| 10 NCBI names | S1, S2 final files | **measured, VM: < 1 min** |
-| **Total run** | steps 04–08 + 10, SpliceAI done before (measured, VM) | **~63 min** (chains 23 min, then 39 min, all jobs one after another at 10 threads); + 37 min SpliceAI |
+| 10 NCBI names | S1, S2, S3 final files | **measured, VM: < 1 min** |
+| **Total run** | steps 04–08 + 10, SpliceAI done before (measured, VM) | **~63 min** (chains 23 min, then 39 min, all jobs one after another at 10 threads); + 37 min SpliceAI. Rerun 2026-12-11 without chains and SpliceAI (steps 01, 04, 06–08, 10; 22 jobs): **17 min** |
 
 Still unknown: the peak RAM of
 OMAmer with `LUCA.h5` (not measured; the jobs reserved 20 GB and ran), and RepeatModeler on the mock (not run; step 03

@@ -1,39 +1,51 @@
-"""Plotting functions, shared colors and style for all Python notebooks.
-
-Colors must match `R/plotting.R`.
-"""
+"""Plotting functions, shared colors and style for all Python notebooks."""
 
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
 
-# Same species/condition = same color in every figure (colorblind-friendly).
-SPECIES_COLORS = {
-    # "species_a": "#0072B2",
-    # "species_b": "#E69F00",
-}
-
 # Okabe-Ito palette (colorblind-friendly), used for the categories of BUSCO / OMArk / TOGA2 classes.
 OKABE_ITO = ["#0072B2", "#56B4E9", "#E69F00", "#D55E00", "#009E73", "#F0E442", "#CC79A7", "#999999"]
 
 # Categories always in the same order and color.
 BUSCO_COLORS = {"busco_S": "#0072B2", "busco_D": "#56B4E9", "busco_F": "#E69F00", "busco_M": "#D55E00"}
-BUSCO_LABELS = {"busco_S": "complete, single", "busco_D": "complete, duplicated", "busco_F": "fragmented",
-                "busco_M": "missing"}
+BUSCO_LABELS = {
+    "busco_S": "complete, single",
+    "busco_D": "complete, duplicated",
+    "busco_F": "fragmented",
+    "busco_M": "missing",
+}
 OMARK_COMPLETENESS_COLORS = {"omark_single": "#0072B2", "omark_duplicated": "#56B4E9", "omark_missing": "#D55E00"}
-OMARK_CONSISTENCY_COLORS = {"omark_consistent": "#009E73", "omark_inconsistent": "#E69F00",
-                            "omark_contaminant": "#D55E00", "omark_unknown": "#999999"}
-TOGA2_CLASS_COLORS = {"toga2_FI": "#0072B2", "toga2_I": "#56B4E9", "toga2_PI": "#009E73", "toga2_UL": "#E69F00",
-                      "toga2_L": "#D55E00", "toga2_M": "#999999"}
-TOGA2_CLASS_LABELS = {"toga2_FI": "fully intact", "toga2_I": "intact", "toga2_PI": "partially intact",
-                      "toga2_UL": "uncertain loss", "toga2_L": "lost", "toga2_M": "missing"}
-# Which reference run(s) support an S2 gene (step 07)
+OMARK_CONSISTENCY_COLORS = {
+    "omark_consistent": "#009E73",
+    "omark_inconsistent": "#E69F00",
+    "omark_contaminant": "#D55E00",
+    "omark_unknown": "#999999",
+}
+TOGA2_CLASS_COLORS = {
+    "toga2_FI": "#0072B2",
+    "toga2_I": "#56B4E9",
+    "toga2_PI": "#009E73",
+    "toga2_UL": "#E69F00",
+    "toga2_L": "#D55E00",
+    "toga2_M": "#999999",
+}
+TOGA2_CLASS_LABELS = {
+    "toga2_FI": "fully intact",
+    "toga2_I": "intact",
+    "toga2_PI": "partially intact",
+    "toga2_UL": "uncertain loss",
+    "toga2_L": "lost",
+    "toga2_M": "missing",
+}
+# Which reference run(s) support an S3 gene (step 07)
 REFERENCE_SUPPORT_COLORS = {"both": "#009E73", "csia_Csi_T2T_1.0": "#0072B2", "amis_rAllMis1": "#CC79A7"}
 
 
-def stacked_bars(table: pd.DataFrame, colors: dict[str, str], labels: dict[str, str] | None, title: str,
-                 xlabel: str) -> plt.Figure:
+def stacked_bars(
+    table: pd.DataFrame, colors: dict[str, str], labels: dict[str, str] | None, title: str, xlabel: str
+) -> plt.Figure:
     """Horizontal stacked bars: one bar per row of `table` (index = bar label), one segment per column in `colors`.
 
     Used in: notebooks/09_summary.ipynb

@@ -16,10 +16,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pandas as pd  # noqa: E402
+import pandas as pd
 
-from src.common import md5_of, run_command, start_step_log, write_step_report  # noqa: E402
-from src.nb04_prepare_references import write_renamed_fasta, write_renamed_gff  # noqa: E402
+from src.common import md5_of, run_command, start_step_log, write_step_report
+from src.nb04_prepare_references import write_renamed_fasta, write_renamed_gff
 
 
 def main() -> None:
@@ -50,13 +50,17 @@ def main() -> None:
         n_changed = int((table["original_name"] != table["safe_name"]).sum())
         report += [
             "## What was done\n",
-            f"- {args.genome_id}: {len(names)} sequences; {n_changed} names changed ('.' -> '_'); 2bit version 0 "
-            "(soft-masking kept).",
+            (
+                f"- {args.genome_id}: {len(names)} sequences; {n_changed} names changed ('.' -> '_'); 2bit version 0 "
+                "(soft-masking kept)."
+            ),
         ]
         if args.gff:
             log.info("input %s md5 %s", args.gff, md5_of(args.gff))
             n_dropped = write_renamed_gff(args.gff, args.out_gff, names)
-            report.append(f"- Annotation renamed the same way; {n_dropped} feature lines on sequences not in the genome.")
+            report.append(
+                f"- Annotation renamed the same way; {n_dropped} feature lines on sequences not in the genome."
+            )
         outputs = [args.out_2bit, args.out_names] + ([args.out_gff] if args.gff else [])
         for path in outputs:
             log.info("output %s md5 %s", path, md5_of(path))

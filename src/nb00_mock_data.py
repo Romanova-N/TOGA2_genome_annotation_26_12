@@ -43,7 +43,7 @@ def choose_median_window(windows: pd.DataFrame, seed: int) -> pd.Series:
 def region_name(seqid: str, start: int, end: int) -> str:
     """Name of a cut-out region, e.g. NC_143726.1_20000001_30000000.
 
-    Used in: scripts/00_make_mock_data.py
+    Used in: scripts/00_make_mock_data.py, subset_gff_to_region
     """
     return f"{seqid}_{start}_{end}"
 
@@ -81,7 +81,7 @@ def read_paf(paf_path: Path) -> pd.DataFrame:
 def covered_bases(starts, ends) -> int:
     """Number of bases covered by a set of intervals (0-based, end-exclusive), overlaps counted once.
 
-    Used in: scripts/00_make_mock_data.py
+    Used in: scripts/00_make_mock_data.py, scaffold_coverage
     """
     covered = 0
     current_start, current_end = None, None

@@ -7,8 +7,8 @@ Current state, decisions and open questions are in `HANDOFF.md`.
 ## In one sentence
 
 Annotate protein-coding genes in the public Cuban crocodile (*Crocodylus rhombifer*) genome assembly with TOGA2,
-using one reference (Siamese crocodile T2T) or two integrated references (Siamese crocodile + American alligator),
-and compare the quality of both annotations with each other and with existing crocodilian RefSeq annotations.
+with the Siamese crocodile T2T assembly as reference (S1), the American alligator (S2), and both integrated (S3),
+and compare the quality of the three annotations with each other and with existing crocodilian RefSeq annotations.
 
 ## Data overview
 
@@ -29,7 +29,8 @@ and compare the quality of both annotations with each other and with existing cr
 ## Where things run
 
 - **Local (Mac, Lima VM 'apptainer'):** write code on the Mac; run the workflow on the mock data inside the Linux VM
-  (arm64 Ubuntu with Apptainer; the amd64 images run through Rosetta). FCS-GX is tested on the server only.
+  (arm64 Ubuntu with Apptainer; the amd64 images run through Rosetta). FCS-GX (optional mode `with_fcs`) can run
+  only on a server node with 512 GiB RAM.
   Budget: 10 threads, 24 GB RAM.
 - **Server (SLURM, Apptainer):** the user pulls the code from git and runs it, first on the mock data,
   then on the full data. Server runs container images only as sandbox folders. No AI agent runs on the server.
@@ -45,9 +46,8 @@ and compare the quality of both annotations with each other and with existing cr
 - Genome IDs: `<species code>_<assembly name>`, e.g. `crhom_ASM3850303v1`, `csia_Csi_T2T_1.0` (see `metadata/genomes.tsv`)
 - Species codes: `crhom` = *C. rhombifer*, `csia` = *C. siamensis*, `cpor` = *C. porosus*,
   `amis` = *A. mississippiensis*, `asin` = *A. sinensis*, `ggan` = *G. gangeticus*
-- Annotation settings (only these two are analysed and reported): `S1` = TOGA2 with *C. siamensis* only;
-  `S2` = *C. siamensis* + *A. mississippiensis* combined with `toga2.py integrate`. `integrate` takes finished
-  single-reference runs as input, so an *A. mississippiensis* run is made, but only as a technical intermediate of S2.
+- Annotation settings (all three analysed and reported; owner 2026-12-11): `S1` = TOGA2 with *C. siamensis*;
+  `S2` = TOGA2 with *A. mississippiensis*; `S3` = S1 and S2 combined with `toga2.py integrate`.
 - Reference annotation BED names: TOGA2 convention `transcript_id#gene_id`
 - Proteomes for BUSCO/OMArk: one protein per gene (longest isoform), for every annotation in the same way
 
@@ -55,12 +55,15 @@ and compare the quality of both annotations with each other and with existing cr
 
 0. Build the mock dataset (query scaffolds + reference chromosome subsets).
 1. Assembly QC of the query: contiguity statistics and masking check (% lowercase overall and per scaffold).
-2. Contamination screen with FCS-GX; report only, the user decides on removal before a cleaned assembly is written.
-3. Repeat masking with RepeatModeler + RepeatMasker (soft), only if the step 01 report shows the masking is insufficient.
+2. Optional (mode `with_fcs`, not in the default run): contamination screen with FCS-GX, report only. By default the
+   user checks the assembly's contamination report beforehand; for this query NCBI's own FCS-GX report is clean.
+3. Optional (mode `with_repeat_masking`, not in the default run): repeat masking with RepeatModeler + RepeatMasker
+   (soft); the later steps then use the new masking. Decided beforehand from the step 01 masking check; for this
+   project the existing soft-masking is kept.
 4. Reference preparation: download both references, `toga2.py prepare-input` (BED12, isoform file, U12 file), 2bit files.
 5. Whole-genome alignment chains query vs each reference with `make_lastz_chains` v3.1.7 (Nextflow pipeline, container).
-6. TOGA2 runs: *C. siamensis* (= setting S1) and *A. mississippiensis* (intermediate, input for S2 only).
-7. TOGA2 integration of both runs = setting S2.
+6. TOGA2 runs: *C. siamensis* (= setting S1) and *A. mississippiensis* (= setting S2).
+7. TOGA2 integration of both runs = setting S3.
 8. Annotation QC: BUSCO protein mode (`sauropsida_odb10`), OMArk, TOGA2 loss classes, gene structure statistics;
    assembly BUSCO (genome mode) of the query as an upper bound. The same BUSCO/OMArk versions are rerun on the
    7 RefSeq crocodilian proteomes.
@@ -69,14 +72,14 @@ and compare the quality of both annotations with each other and with existing cr
 Figures of notebook 09 (list confirmed by the owner 2026-12-11; all proteomes computed the same way, with the same
 BUSCO/OMArk versions and databases):
 
-- BUSCO C/S/D/F/M: S1, S2, the query assembly (genome mode) and the 7 RefSeq annotations
+- BUSCO C/S/D/F/M: S1, S2, S3, the query assembly (genome mode) and the 7 RefSeq annotations
 - OMArk completeness and consistency for the same proteomes
-- TOGA2 gene classes for S1 and S2
+- TOGA2 gene classes for S1, S2 and S3
 - Gene structure: length of the longest protein and its coding exons per gene
-- S1 vs S2: which reference run(s) support each S2 gene (what the alligator adds)
+- S3 by reference: which reference run(s) support each S3 gene (what each reference adds to the other)
 
 Dropped (owner 2026-12-11): NCBI-reported BUSCO values (other BUSCO versions), contig N50 vs BUSCO (needs the
-comparison assemblies), step 02/03 summaries (steps not used).
+comparison assemblies), step 02/03 summaries (optional modes, not in the default run).
 
 ## Known limitations of the approach
 
@@ -84,7 +87,8 @@ comparison assemblies), step 02/03 summaries (steps not used).
 - The query is fragmented (contig N50 99 kb): many genes span scaffold breaks, which lowers completeness regardless
   of the annotation method. TOGA2 joins a gene's pieces from several scaffolds into one projection (seen on the
   mock data: one gene from 3 scaffolds, BED pieces `$1`–`$3`, one stitched protein).
-- BUSCO values recomputed here may differ from values NCBI reports (different BUSCO versions); both are kept.
+- BUSCO values recomputed here may differ from values NCBI reports for the same RefSeq annotations (NCBI used BUSCO
+  4.0.2–5.7.1); only the recomputed values are reported, so all proteomes are measured the same way.
 
 ## Terms and abbreviations
 

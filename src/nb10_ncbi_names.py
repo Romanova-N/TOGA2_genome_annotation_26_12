@@ -39,7 +39,10 @@ def read_name_table(path: Path) -> dict[str, str]:
 
 
 def open_text(path: Path, mode: str):
-    """Open a plain or gzipped (.gz) text file."""
+    """Open a plain or gzipped (.gz) text file.
+
+    Used in: scripts/10_ncbi_names.py, translate_file
+    """
     if str(path).endswith(".gz"):
         return gzip.open(path, mode + "t")
     return open(path, mode)
@@ -51,7 +54,7 @@ def translate_name(field: str, names: dict[str, str]) -> tuple[str, list[str]]:
     Stops if the field is no known name and cannot be split into exactly two known names in exactly one way.
     Returns the translated field and the names it contains.
 
-    Used in: translate_file
+    Used in: translate_file, translate_bigbed_lines
     """
     if field in names:
         return names[field], [field]

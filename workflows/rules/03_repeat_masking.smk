@@ -1,17 +1,15 @@
-# Step 03: repeat masking. RepeatModeler 2 builds a de novo repeat library of the genome, RepeatMasker soft-masks
-# the genome with it (-xsmall: repeats lowercase, everything else uppercase; earlier masking is replaced).
+# Step 03 (optional, mode with_repeat_masking): repeat masking. RepeatModeler 2 builds a de novo repeat library of
+# the genome, RepeatMasker soft-masks the genome with it (-xsmall: repeats lowercase, everything else uppercase;
+# earlier masking is replaced). In that mode step 04 uses the masked FASTA (masked_fasta() in the Snakefile).
 # Tools: Dfam TE Tools container ('repeats').
-# Which genomes: repeat_masking.genomes_mock / genomes_full in config/params.yaml.
+# Which genomes: repeat_masking.genomes in config/params.yaml.
 # Full data: RepeatModeler runs for days (docs/resources.md). If it is interrupted, Snakemake starts it again from
 # the beginning; RepeatModeler itself can resume with -recoverDir (see its help), which is not automated here.
 
 
 def step03_genomes():
-    key = "genomes_mock" if DATASET == "mock" else "genomes_full"
-    genomes = config["repeat_masking"][key]
-    if not isinstance(genomes, list):
-        raise ValueError(f"repeat_masking.{key} in config/params.yaml is not decided yet ({genomes})")
-    return genomes
+    """Genomes to re-mask (repeat_masking.genomes in config/params.yaml)."""
+    return config["repeat_masking"]["genomes"]
 
 
 def repeat_input(wildcards):
@@ -29,7 +27,7 @@ def summary_genome_arguments(wildcards):
 
 rule step03:
     input:
-        lambda wildcards: f"{TABLES}/03_repeat_masking_summary.tsv" if step03_genomes() else [],
+        f"{TABLES}/03_repeat_masking_summary.tsv",
 
 
 rule unpack_genome_for_repeats:

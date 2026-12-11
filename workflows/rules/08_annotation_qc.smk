@@ -1,4 +1,5 @@
-# Step 08: annotation QC, the same way for every annotation: S1 (TOGA2, C. siamensis), S2 (TOGA2 integrated) and
+# Step 08: annotation QC, the same way for every annotation: S1 (TOGA2, C. siamensis), S2 (TOGA2, alligator),
+# S3 (TOGA2, both integrated) and
 # the 7 RefSeq crocodilian annotations (mock: their 500-gene samples from step 00).
 #   1. one protein per gene (longest) + gene structure statistics (scripts/08_prepare_proteome.py)
 #   2. BUSCO protein mode (lineage from config/params.yaml), offline, with the downloaded lineage
@@ -9,15 +10,10 @@
 # taxonomy once (rule omark_taxonomy: downloaded on the host, read into ete3's database inside the omark container).
 
 COMPARISONS = genomes_with_role(GENOME_SHEET, "comparison")
-ANNOTATIONS = ["S1", "S2"] + COMPARISONS
+ANNOTATIONS = SETTINGS + COMPARISONS
 DATABASES = read_refs(["BUSCO_DOWNLOADS_DIR", "OMAMER_DB"])
 BUSCO_LINEAGE = config["busco"]["lineage"]
 BUSCO_LINEAGE_DIR = f"{DATABASES['BUSCO_DOWNLOADS_DIR']}/lineages/{BUSCO_LINEAGE}"
-
-
-def toga2_folder(annotation):
-    """Output folder of a TOGA2 setting: S1 = the C. siamensis run (step 06), S2 = the integrated one (step 07)."""
-    return f"{OUT}/06_{REFERENCES[0]}_toga2" if annotation == "S1" else f"{OUT}/07_S2_integrated"
 
 
 def refseq_files(genome_id):
@@ -45,14 +41,14 @@ rule step08_comparisons:
 
 rule prepare_proteome_toga2:
     input:
-        proteins=lambda wildcards: f"{toga2_folder(wildcards.setting)}/protein.fa.gz",
-        genes=lambda wildcards: f"{toga2_folder(wildcards.setting)}/query_genes.tsv",
-        bed=lambda wildcards: f"{toga2_folder(wildcards.setting)}/query_annotation.bed",
+        proteins=lambda wildcards: f"{setting_folder(wildcards.setting)}/protein.fa.gz",
+        genes=lambda wildcards: f"{setting_folder(wildcards.setting)}/query_genes.tsv",
+        bed=lambda wildcards: f"{setting_folder(wildcards.setting)}/query_annotation.bed",
     output:
         faa=f"{OUT}/08_{{setting}}_proteins.faa",
         stats=f"{OUT}/08_{{setting}}_structure.tsv",
     wildcard_constraints:
-        setting="S1|S2",
+        setting="|".join(SETTINGS),
     params:
         classes=config["proteome"]["toga2_classes"],
     resources:
@@ -187,16 +183,15 @@ rule qc_summary:
         busco_genome=rules.busco_genome.output,
         omark=[f"{OUT}/08_omark/{a}/{a}.sum" for a in ANNOTATIONS],
         toga2=[
-            f"{toga2_folder(setting)}/{name}"
-            for setting in ["S1", "S2"]
+            f"{setting_folder(setting)}/{name}"
+            for setting in SETTINGS
             for name in ["query_genes.tsv", "query_annotation.bed"]
         ],
     output:
         f"{TABLES}/08_annotation_qc.tsv",
     params:
-        s1=toga2_folder("S1"),
-        s2=toga2_folder("S2"),
+        toga2=" ".join(f"--toga2 {setting}={setting_folder(setting)}" for setting in SETTINGS),
     shell:
         "python scripts/08_qc_summary.py --dataset {DATASET} --annotations {ANNOTATIONS}"
         " --work-folder {OUT} --busco-lineage {BUSCO_LINEAGE} --query {QUERY}"
-        " --s1-toga2 {params.s1} --s2-toga2 {params.s2} --out {output}"
+        " {params.toga2} --out {output}"

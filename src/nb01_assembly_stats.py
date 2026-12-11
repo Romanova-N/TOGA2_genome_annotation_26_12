@@ -3,39 +3,13 @@
 Used only by scripts/01_assembly_stats.py.
 """
 
-import re
-
 import pandas as pd
-
-LOWERCASE_LETTERS = [bytes([code]) for code in range(ord("a"), ord("z") + 1)]
-N_RUN = re.compile(rb"[Nn]+")
-
-
-def sequence_counts(sequence: bytes) -> dict:
-    """Base counts of one sequence: length, N bases, G+C bases, A/C/G/T bases, soft-masked (lowercase, non-N)
-    bases, and the lengths of its contigs (pieces between runs of N of any length).
-
-    Used in: scripts/01_assembly_stats.py
-    """
-    upper = sequence.upper()
-    n_bases = upper.count(b"N")
-    lowercase = sum(sequence.count(letter) for letter in LOWERCASE_LETTERS) - sequence.count(b"n")
-    acgt = sum(upper.count(base) for base in (b"A", b"C", b"G", b"T"))
-    contig_lengths = [len(piece) for piece in N_RUN.split(sequence) if piece]
-    return {
-        "length": len(sequence),
-        "n_bases": n_bases,
-        "gc_bases": upper.count(b"G") + upper.count(b"C"),
-        "acgt_bases": acgt,
-        "lowercase_bases": lowercase,
-        "contig_lengths": contig_lengths,
-    }
 
 
 def n50(lengths: list[int]) -> int:
     """N50: the length L such that pieces of length >= L hold at least half of the total length.
 
-    Used in: scripts/01_assembly_stats.py
+    Used in: assembly_summary
     """
     total = sum(lengths)
     running = 0

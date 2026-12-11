@@ -22,9 +22,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pandas as pd  # noqa: E402
+import pandas as pd
 
-from src.common import (  # noqa: E402
+from src.common import (
     genomes_with_role,
     md5_of,
     raw_file,
@@ -36,17 +36,17 @@ from src.common import (  # noqa: E402
     seeded_sample,
     write_gff,
 )
-from src.nb00_mock_data import (  # noqa: E402
+from src.nb00_mock_data import (
     choose_median_window,
     count_genes_in_windows,
-    find_matching_region,
     covered_bases,
+    find_matching_region,
     read_paf,
     region_name,
     scaffold_coverage,
     subset_gff_to_region,
 )
-from src.paths import DATA_INTERIM, LOGS_DIR, PROJECT_DIR, read_refs  # noqa: E402
+from src.paths import DATA_INTERIM, LOGS_DIR, PROJECT_DIR, read_refs
 
 OUT_DIR = DATA_INTERIM / "00_mock"
 
@@ -70,7 +70,7 @@ def main() -> None:
     parser.add_argument("--overwrite", action="store_true", help="replace an existing data/interim/00_mock/")
     args = parser.parse_args()
 
-    stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+    stamp = datetime.now().astimezone().strftime("%Y-%m-%d_%H%M")
     LOGS_DIR.mkdir(exist_ok=True)
     log_path = LOGS_DIR / f"00_make_mock_data_{stamp}.log"
     report_path = LOGS_DIR / f"00_make_mock_data_{stamp}_report.md"
@@ -112,8 +112,8 @@ def make_mock_data(args, log, report, caveats) -> None:
 
     genome_sheet = read_genome_sheet()
     query_id = genomes_with_role(genome_sheet, "query")[0]
-    reference_id = genomes_with_role(genome_sheet, "reference_S1_S2")[0]
-    second_reference_id = genomes_with_role(genome_sheet, "reference_S2")[0]
+    reference_id = genomes_with_role(genome_sheet, "reference_S1_S3")[0]
+    second_reference_id = genomes_with_role(genome_sheet, "reference_S2_S3")[0]
     comparison_ids = genomes_with_role(genome_sheet, "comparison")
     query_fasta = read_refs(["CRHOM_GENOME_FA"])["CRHOM_GENOME_FA"]
 
@@ -258,7 +258,9 @@ def make_mock_data(args, log, report, caveats) -> None:
                 "keep chromosome coordinates (only the coordinate columns are shifted)."
             )
     if region_fraction < 0.8:
-        caveats.append(f"Only {region_fraction:.0%} of the {reference_id} region aligns uniquely to the query assembly.")
+        caveats.append(
+            f"Only {region_fraction:.0%} of the {reference_id} region aligns uniquely to the query assembly."
+        )
     del second_gff
 
     # 4. Comparison annotations --------------------------------------------------------------------------------

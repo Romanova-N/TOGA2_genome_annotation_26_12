@@ -1,8 +1,9 @@
 """Functions for step 04: genome files with tool-safe sequence names, and the matching annotation.
 
-make_lastz_chains v2.0.9 cannot handle sequence names containing '.', which every NCBI accession has. All genomes
-therefore get renamed copies ('.' -> '_'), used by every later step (chains, TOGA2), with a table to translate the
-names back.
+Every NCBI sequence name contains a '.' (e.g. NC_143726.1). The renaming ('.' -> '_') was introduced because
+make_lastz_chains v2.0.9 (used until 2026-12-09) could not handle such names; it is kept with v3.1.7 so that all
+file names and TOGA2 outputs stay as before (whether v3.1.7 and TOGA2 2.0.12 accept '.' was not tested). All genomes
+get renamed copies, used by every later step (chains, TOGA2), with a table to translate the names back (step 10).
 
 Used only by scripts/04_prepare_genome.py.
 """
@@ -16,7 +17,7 @@ from src.common import read_fasta_records
 def safe_name(name: str) -> str:
     """Tool-safe sequence name: '.' replaced by '_' (e.g. NC_143726.1 -> NC_143726_1).
 
-    Used in: scripts/04_prepare_genome.py
+    Used in: write_renamed_fasta
     """
     return name.replace(".", "_")
 
@@ -37,8 +38,7 @@ def write_renamed_fasta(fasta_in: Path, fasta_out: Path, line_length: int = 80) 
             names[name] = new_name
             handle.write(f">{new_name}\n")
             text = sequence.decode()
-            for start in range(0, len(text), line_length):
-                handle.write(text[start : start + line_length] + "\n")
+            handle.writelines(text[start : start + line_length] + "\n" for start in range(0, len(text), line_length))
     return names
 
 

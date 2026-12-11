@@ -1,5 +1,6 @@
 # Step 06: TOGA2 per reference. First SpliceAI splice-site predictions for the query (toga2.py spliceai, once), then
-# toga2.py run with each reference: C. siamensis = setting S1; alligator = intermediate input for S2 (step 07).
+# toga2.py run with each reference: C. siamensis = setting S1, A. mississippiensis = setting S2; both are combined
+# into setting S3 in step 07.
 # Inputs: step 04 (2bit files, prepare-input files incl. reference-specific CESAR2 profiles), step 05 (chains).
 # TOGA2 runs in its container with Nextflow's local executor: on the server each TOGA2 command is one SLURM job on
 # one node (toga2.threads_full / mem_gb_full), on the Mac VM it gets the local budget. Small Nextflow settings files
@@ -87,7 +88,8 @@ rule toga2_spliceai:
 
 
 rule toga2_spliceai_check:
-    """Before TOGA2: can TOGA2 read the SpliceAI tracks (it hides read failures)? Full data: stops if not."""
+    """Before TOGA2: can TOGA2 read the SpliceAI tracks (it hides read failures)? Full data: stops if not.
+    Mode no_spliceai_check: writes "not checked" only (SPLICEAI_CHECK_SKIP, see the Snakefile)."""
     input:
         tracks=rules.toga2_spliceai.output,
         sizes=f"{OUT}/07_{QUERY}_sequence_sizes.tsv",
@@ -104,7 +106,7 @@ rule toga2_spliceai_check:
     shell:
         "python scripts/06_check_spliceai_tracks.py --dataset {DATASET} --spliceai-dir {params.folder}"
         " --sizes {input.sizes} --n-sequences {params.n_sequences} --min-prob {params.min_prob}"
-        " --bigwigtowig \"{TOGA2} bigWigToWig\" --out-table {output} {params.stop}"
+        " --bigwigtowig \"{TOGA2} bigWigToWig\" --out-table {output} {params.stop} {SPLICEAI_CHECK_SKIP}"
 
 
 rule toga2_spliceai_support:

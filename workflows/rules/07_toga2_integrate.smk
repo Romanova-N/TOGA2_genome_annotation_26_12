@@ -1,14 +1,15 @@
-# Step 07: setting S2 = TOGA2 runs with C. siamensis and A. mississippiensis combined by toga2.py integrate.
+# Step 07: setting S3 = the TOGA2 runs with C. siamensis (S1) and A. mississippiensis (S2) combined by
+# toga2.py integrate.
 # The run order in the input JSON sets the priority in ties (C. siamensis first: owner 2026-12-11, see params.yaml).
 # The query sequence sizes are needed for the UCSC browser (BigBed) file of the combined annotation.
-# Input BED = each run's query_annotation.with_utrs.bed (UTRs projected from the reference), so S2 keeps UTRs like S1;
+# Input BED = each run's query_annotation.with_utrs.bed (UTRs projected from the reference), so S3 keeps UTRs like S1 and S2;
 # integrate picks projections by CDS coordinates and coding exons and copies the BED lines unchanged (TOGA2 2.0.12).
 # Tools: twoBitToFa and TOGA2 from the toga2 container.
 
 
 rule step07:
     input:
-        f"{OUT}/07_S2_integrated/query_annotation.bed",
+        f"{setting_folder('S3')}/query_annotation.bed",
 
 
 rule query_sequence_sizes:
@@ -27,7 +28,7 @@ rule toga2_integrate_input:
         runs=expand(rules.toga2_run.output, reference=REFERENCES),
         isoforms=[f"{OUT}/04_{g}_toga2_input/toga.isoforms.tsv" for g in REFERENCES],
     output:
-        f"{OUT}/07_S2_integrate_input.json",
+        f"{OUT}/07_S3_integrate_input.json",
     run:
         import json
 
@@ -59,16 +60,16 @@ rule toga2_integrate:
         json=rules.toga2_integrate_input.output,
         sizes=rules.query_sequence_sizes.output,
     output:
-        bed=f"{OUT}/07_S2_integrated/query_annotation.bed",
-        genes=f"{OUT}/07_S2_integrated/query_genes.tsv",
-        by_reference=f"{OUT}/07_S2_integrated/query_genes_by_reference.tsv",
-        protein=f"{OUT}/07_S2_integrated/protein.fa.gz",
-        summary=f"{OUT}/07_S2_integrated/summary.txt",
+        bed=f"{setting_folder('S3')}/query_annotation.bed",
+        genes=f"{setting_folder('S3')}/query_genes.tsv",
+        by_reference=f"{setting_folder('S3')}/query_genes_by_reference.tsv",
+        protein=f"{setting_folder('S3')}/protein.fa.gz",
+        summary=f"{setting_folder('S3')}/summary.txt",
     params:
-        folder=f"{OUT}/07_S2_integrated",
+        folder=setting_folder("S3"),
         statuses=config["integrate"]["accepted_statuses"],
     log:
-        f"{LOGS}/07_S2_toga2_integrate.log",
+        f"{LOGS}/07_S3_toga2_integrate.log",
     threads: 1
     resources:
         mem_mb=8000,

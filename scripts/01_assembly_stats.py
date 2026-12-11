@@ -16,11 +16,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pandas as pd  # noqa: E402
+import pandas as pd
 
-from src.common import md5_of, read_fasta_records  # noqa: E402
-from src.nb01_assembly_stats import assembly_summary, sequence_counts  # noqa: E402
-from src.paths import LOGS_DIR  # noqa: E402
+from src.common import md5_of, read_fasta_records, sequence_counts
+from src.nb01_assembly_stats import assembly_summary
+from src.paths import LOGS_DIR
 
 
 def main() -> None:
@@ -31,7 +31,7 @@ def main() -> None:
     parser.add_argument("--per-sequence-dir", required=True, type=Path)
     args = parser.parse_args()
 
-    stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+    stamp = datetime.now().astimezone().strftime("%Y-%m-%d_%H%M")
     log_dir = LOGS_DIR / args.dataset
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / f"01_assembly_stats_{stamp}.log"
@@ -97,8 +97,10 @@ def summary_report(summary: pd.DataFrame, args) -> list[str]:
         "Per genome: sequence and contig counts and N50 (contigs = pieces between runs of N of any length),",
         "GC, and soft-masking = lowercase bases as % of non-N bases (overall and spread over sequences >= 10 kb).\n",
         "## Results\n",
-        "| Genome | Sequences | Total (Mb) | Sequence N50 (kb) | Contig N50 (kb) | N % | GC % | Soft-masked % "
-        "| Sequences without lowercase | Soft-masked % per sequence >= 10 kb: p10 / median / p90 |",
+        (
+            "| Genome | Sequences | Total (Mb) | Sequence N50 (kb) | Contig N50 (kb) | N % | GC % | Soft-masked % "
+            "| Sequences without lowercase | Soft-masked % per sequence >= 10 kb: p10 / median / p90 |"
+        ),
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in summary.itertuples():

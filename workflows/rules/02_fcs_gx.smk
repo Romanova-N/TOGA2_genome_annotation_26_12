@@ -1,7 +1,7 @@
-# Step 02: contamination screen of the query assembly with NCBI FCS-GX (report only; nothing is removed here).
-# Server only (container 'fcs_gx'): and the database (~470 GiB) must fit in memory (big-memory node, also for the
-# mock run). The owner reviews the report before any cleaning (HANDOFF.md). Heavy on the full data: starts only
-# through scripts/run_workflow.sh (confirmation).
+# Step 02 (optional, mode with_fcs): contamination screen of the query assembly with NCBI FCS-GX (report only;
+# nothing is removed, and no later step depends on it). Server only (container 'fcs_gx'): the database (~470 GiB)
+# must fit in memory (big-memory node, also for the mock run). The owner reviews the report before any cleaning
+# (HANDOFF.md). Heavy on the full data: starts only through scripts/run_workflow.sh (confirmation).
 # Database folder: FCS_GX_DB_DIR in ~/refs.env (contains all.gxi, all.gxs, ...; see the FCS-GX quickstart).
 
 

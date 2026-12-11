@@ -7,7 +7,8 @@ import pandas as pd
 
 SETTING_LABELS = {
     "S1": "S1: TOGA2, C. siamensis",
-    "S2": "S2: TOGA2, C. siamensis + A. mississippiensis",
+    "S2": "S2: TOGA2, A. mississippiensis",
+    "S3": "S3: TOGA2, C. siamensis + A. mississippiensis",
 }
 
 
@@ -56,7 +57,7 @@ def summary_table(qc: pd.DataFrame, labels: dict[str, str]) -> pd.DataFrame:
 
 
 def reference_support(by_reference: pd.DataFrame) -> pd.DataFrame:
-    """Number of S2 genes per status (annotated / lost / missing) and per supporting reference run.
+    """Number of S3 genes per status (annotated / lost / missing) and per supporting reference run.
 
     Input: toga2.py integrate's query_genes_by_reference.tsv (column gene, then one column per reference with
     '+' or '-'); lost and missing genes carry the prefix 'lost_' / 'missing_' in the gene name.

@@ -1,7 +1,7 @@
 """Functions for step 08: one protein per gene for every annotation (same rule for all), gene structure statistics,
 TOGA2 gene classes, and reading the BUSCO / OMArk results into one table.
 
-Rule for 'one protein per gene': the longest protein of each gene (config/params.yaml proteome.isoform_rule);
+Rule for 'one protein per gene' (fixed here, the same for every annotation): the longest protein of each gene;
 ties go to the protein whose ID sorts first, so the choice is reproducible.
 
 Used by scripts/08_prepare_proteome.py and scripts/08_qc_summary.py.
@@ -76,8 +76,9 @@ def write_proteome(proteins: pd.DataFrame, path: Path, line_length: int = 60) ->
     with open(path, "w") as handle:
         for protein_id, sequence in zip(proteins["protein_id"], proteins["sequence"]):
             handle.write(f">{protein_id}\n")
-            for start in range(0, len(sequence), line_length):
-                handle.write(sequence[start : start + line_length] + "\n")
+            handle.writelines(
+                sequence[start : start + line_length] + "\n" for start in range(0, len(sequence), line_length)
+            )
 
 
 def cds_structure_from_bed12(bed_path: Path, names: set[str]) -> pd.DataFrame:
@@ -185,8 +186,9 @@ def keep_toga2_classes(proteins: pd.DataFrame, annotation_bed: Path, classes: li
 
     Used in: scripts/08_prepare_proteome.py
     """
-    table = proteins.merge(toga2_projection_classes(annotation_bed), left_on="protein_id", right_on="projection",
-                           how="left").drop(columns="projection")
+    table = proteins.merge(
+        toga2_projection_classes(annotation_bed), left_on="protein_id", right_on="projection", how="left"
+    ).drop(columns="projection")
     missing = table[table["class"].isna()]
     if len(missing) > 0:
         raise ValueError(f"{len(missing)} proteins are not in {annotation_bed}, e.g. {missing['protein_id'].iloc[0]}")
@@ -197,7 +199,7 @@ def toga2_gene_classes(query_genes: Path, annotation_bed: Path) -> dict[str, int
     """Number of query genes per TOGA2 loss class (FI, I, PI, UL, L, M, ...) in a final TOGA2 annotation.
 
     Each query gene (query_genes.tsv) gets the best class among its projections, read from the BED colour.
-    Works the same for a single-reference run (S1) and for the output of toga2.py integrate (S2), which has no
+    Works the same for a single-reference run (S1, S2) and for the output of toga2.py integrate (S3), which has no
     loss_summary.tsv. Every projection in query_genes.tsv must be in the BED file.
 
     Used in: scripts/08_qc_summary.py
@@ -207,8 +209,10 @@ def toga2_gene_classes(query_genes: Path, annotation_bed: Path) -> dict[str, int
     genes = genes.merge(bed[["projection", "class"]], on="projection", how="left")
     missing = genes[genes["class"].isna()]
     if len(missing) > 0:
-        raise ValueError(f"{len(missing)} projections of {query_genes} are not in {annotation_bed}, "
-                         f"e.g. {missing['projection'].iloc[0]}")
+        raise ValueError(
+            f"{len(missing)} projections of {query_genes} are not in {annotation_bed}, "
+            f"e.g. {missing['projection'].iloc[0]}"
+        )
     genes["rank"] = genes["class"].map(TOGA2_CLASS_ORDER.index)
     best = genes.sort_values("rank").drop_duplicates("query_gene")
     counts = best["class"].value_counts()
@@ -221,8 +225,14 @@ def read_busco_summary(json_path: Path) -> dict:
     Used in: scripts/08_qc_summary.py
     """
     results = json.loads(Path(json_path).read_text())["results"]
-    keys = {"Complete percentage": "C", "Single copy percentage": "S", "Multi copy percentage": "D",
-            "Fragmented percentage": "F", "Missing percentage": "M", "n_markers": "n"}
+    keys = {
+        "Complete percentage": "C",
+        "Single copy percentage": "S",
+        "Multi copy percentage": "D",
+        "Fragmented percentage": "F",
+        "Missing percentage": "M",
+        "n_markers": "n",
+    }
     return {f"busco_{short}": float(results[key]) for key, short in keys.items() if key in results}
 
 

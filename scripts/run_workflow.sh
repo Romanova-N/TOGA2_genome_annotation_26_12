@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
-# Start the Snakemake workflow. For the full data it first lists the heavy jobs that would run (FCS-GX,
-# RepeatModeler/RepeatMasker, SpliceAI, LASTZ chains, TOGA2 runs), with rough resource needs, and asks y/N.
+# Start the Snakemake workflow. For the full data it first lists the heavy jobs that would run (SpliceAI, LASTZ
+# chains, TOGA2 runs; FCS-GX and repeat masking in modes with_fcs / with_repeat_masking), with rough resource
+# needs, and asks y/N.
 # Only after "y" are they allowed (the workflow refuses them otherwise; owner, 2026-12-08).
 #
 # Usage (project folder, croc_toga2 environment active):
-#   bash scripts/run_workflow.sh <target> <mock|full> [more snakemake options]
-#   e.g. bash scripts/run_workflow.sh step05 full
-#        bash scripts/run_workflow.sh step08 mock --rerun-triggers mtime
-# Targets: step01 ... step08 (see workflows/Snakefile), or any output file.
+#   bash scripts/run_workflow.sh <mock|full> [mode] [snakemake options]
+# mode (default all; see workflows/Snakefile):
+#   all                  steps 01, 04-08, 10
+#   no_qc                without steps 01 and 08 (assembly statistics; BUSCO, OMArk, QC table)
+#   no_ncbi_naming       without step 10 (final files with the query's NCBI sequence names)
+#   no_spliceai_check    without the two SpliceAI checks of step 06
+#   with_fcs             adds step 02, FCS-GX contamination screen (report only; server with 512 GiB RAM)
+#   with_repeat_masking  adds step 03, RepeatModeler + RepeatMasker; steps 04-10 then use the new masking
+#   several modes joined by commas, e.g. no_qc,no_ncbi_naming or with_fcs,with_repeat_masking
+#   advanced: a single step (step01 ... step10) or an output file instead of a mode
+#   (step01 alone = the masking check to decide on with_repeat_masking)
+# e.g. bash scripts/run_workflow.sh mock
+#      bash scripts/run_workflow.sh full no_qc -n        (-n = dry run: only list the jobs)
 # Runs on Linux with Apptainer: on the Mac inside the Lima VM ('limactl shell apptainer'), on the server after
-# 'module load PDC/<version> apptainer'. Tools run in containers (fetch them once: scripts/fetch_containers.sh).
+# 'module load apptainer'. Tools run in containers (fetch them once: scripts/fetch_containers.sh).
 # Profile: workflows/profiles/slurm where SLURM is installed (sbatch found), otherwise workflows/profiles/local;
 # PROFILE=<folder> overrides. Full data without SLURM (the Mac VM) is refused: full runs happen on the server only.
 # On the server, run it inside tmux or screen: Snakemake must keep running while its SLURM jobs run (days).
@@ -17,13 +27,34 @@
 
 set -euo pipefail
 
-if [[ $# -lt 2 ]]; then
-    sed -n '2,17p' "$0"
+if [[ $# -lt 1 || $1 == -h || $1 == --help ]]; then
+    sed -n '2,26p' "$0"
     exit 1
 fi
-target=$1
-dataset=$2
-shift 2
+dataset=$1
+shift
+# second word: a mode (target 'all'), or a single step / output file as the target; options start with '-'
+mode=all
+target=all
+if [[ $# -gt 0 && $1 != -* ]]; then
+    if [[ $1 =~ ^step[0-9]+$ || $1 == */* ]]; then
+        target=$1
+    else
+        mode=$1
+    fi
+    shift
+fi
+# same list as MODES in workflows/Snakefile (checked here too: Snakemake's own message is hidden in the dry run)
+for part in ${mode//,/ }; do
+    case $part in
+        all | no_qc | no_ncbi_naming | no_spliceai_check | with_fcs | with_repeat_masking) ;;
+        *)
+            echo "Unknown mode '$part': use all, no_qc, no_ncbi_naming, no_spliceai_check, with_fcs," \
+                "with_repeat_masking (several joined by commas), or a single step such as step06." >&2
+            exit 1
+            ;;
+    esac
+done
 if [[ $dataset != mock && $dataset != full ]]; then
     echo "dataset must be mock or full, not '$dataset'" >&2
     exit 1
@@ -60,15 +91,15 @@ describe() {
         fcs_gx) echo "FCS-GX: 48 CPUs, 512 GiB RAM node (partition server.partition_memory), ~10 min-1 h" ;;
         repeatmodeler) echo "RepeatModeler: 32 CPUs, 64-128 GB, 2-5 days" ;;
         repeatmasker) echo "RepeatMasker: 32 CPUs, 16-32 GB, 0.5-1 day" ;;
-        toga2_spliceai) echo "SpliceAI (TOGA2): one whole-node SLURM job (500 chunks x 24 GB inside), up to 24 h" ;;
+        toga2_spliceai) echo "SpliceAI (TOGA2): one whole-node SLURM job (500 chunks x 12 GB inside), up to 24 h" ;;
         make_lastz_chains) echo "LASTZ chains: ~1,000-3,000 small SLURM jobs, 0.5-3 days per reference" ;;
         toga2_run) echo "TOGA2 run: one whole-node SLURM job per reference, up to 24 h" ;;
         *) echo "$1" ;;
     esac
 }
 
-echo "== Dry run: $target, $dataset data, profile $profile"
-plan=$(snakemake -s workflows/Snakefile --profile "$profile" "$target" "$@" -n --quiet rules --config "dataset=$dataset")
+echo "== Dry run: target $target, mode $mode, $dataset data, profile $profile"
+plan=$(snakemake -s workflows/Snakefile --profile "$profile" "$target" "$@" -n --quiet rules --config "dataset=$dataset" "mode=$mode")
 # the job table (Snakemake prints it more than once: keep the first)
 jobs=$(echo "$plan" | awk '/^Job stats/ {inside = 1} inside {print} inside && /^total/ {exit}')
 echo "$jobs"
@@ -100,6 +131,6 @@ if [[ $dataset == full && -n $heavy_found ]]; then
     confirm="heavy_confirmed=yes"
 fi
 
-echo "== Running $target ($dataset)"
+echo "== Running target $target, mode $mode ($dataset data)"
 # shellcheck disable=SC2086  # $confirm is empty or one word
-snakemake -s workflows/Snakefile --profile "$profile" "$target" "$@" --config "dataset=$dataset" $confirm
+snakemake -s workflows/Snakefile --profile "$profile" "$target" "$@" --config "dataset=$dataset" "mode=$mode" $confirm

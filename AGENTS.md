@@ -17,7 +17,9 @@ Detailed standards are in `RULES.md`, which is the source of truth.
 
 IMPORTANT:
 - Never modify or delete anything in `data/raw/`
-- Never read, print, copy or search for credentials: `.env`, `refs.env`, `~/.ssh`, `~/.config`, tokens, API keys
+- Never read, print, copy or search for credentials: `.env`, `~/.ssh`, `~/.config`, tokens, API keys
+- `refs.env` holds only paths and site settings, never credentials: reading it is allowed, but never copy its
+  values (paths, account or site names) into files tracked by git
 - Do not run `git push`, do not connect to remote servers, do not upload data anywhere
 - Ask before deleting files, overwriting results, or making large changes across many files
 
@@ -26,6 +28,8 @@ IMPORTANT:
 - For tasks with several steps, first propose a short plan and wait for approval
 - Make the smallest complete change; one task at a time
 - If a request is ambiguous or conflicts with `RULES.md`, ask instead of guessing
+- If the request is a question ("why", "what is", "explain"), answer it and propose any change;
+  make the change only after I agree
 - Choices that affect scientific conclusions are mine: propose options with trade-offs, don't pick silently
 - Never invent biological metadata, sample relationships, statistical independence or results
 - If you notice a problem outside the current task, mention it; don't fix it unasked
@@ -35,10 +39,11 @@ IMPORTANT:
 1. Run the changed notebook or script on the test data. Notebooks must run cleanly top to bottom
    (restart kernel and run all).
 2. If code changed, run `pre-commit run --files <changed files>`.
-3. Review the diff for data files, private paths, sample details and secrets.
+3. Review the diff for data files, private paths, sample details, secrets and names of institutions or clusters
+   (`RULES.md` section 6).
 4. Report briefly:
    - what changed and what you ran, with the outcome
    - what could **not** be verified (e.g. needs full data or the server)
    - scientific impact: which outputs must be regenerated, which assumptions changed ("none" if none)
-5. Update `HANDOFF.md` if the state, a decision or the next step changed,
-   and add a dated entry to `docs/notes.md`.
+5. Update `HANDOFF.md` if the state, a decision or the next step changed, `docs/methods.md` if a method
+   or parameter changed, and add a dated entry to `docs/notes.md`.

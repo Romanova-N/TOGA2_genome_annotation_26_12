@@ -11,6 +11,122 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-11 — pre-commit
+- First `pre-commit run --all-files` (owner, Mac): end-of-file fix in HANDOFF.md; ruff 0.16.9 (its default rule set
+  is larger than older versions) fixed 35 findings automatically (unused `# noqa`, a loop -> `writelines`, ...) and
+  reformatted 9 files; 27 left.
+- Fixed by the agent: implicit string joins inside lists wrapped in parentheses (ISC004, ruff's own fix);
+  `datetime.now().astimezone()` for log time stamps (DTZ005; same local time); `subprocess.run(..., check=False)`
+  stated (PLW1510; the code checks the exit code itself). BLE001 (catching every Exception) switched off in
+  `ruff.toml` with the reason. Now `ruff check` and `ruff format --check` pass.
+- Tested in the VM (`tools/test_after_ruff.sh`): steps 01, SpliceAI count, QC table and step 10 rerun OK; QC table
+  byte-identical; proteome script by hand gives identical S1/S3 proteomes; dry run afterwards: nothing to do.
+
+## 2026-12-11 — notebook 09 on the VM mock results; ruff
+- `tools/run_nb09.sh` (VM): notebook 09 run on a fresh kernel (6 s), HTML exported; 6 figures (png + pdf) in
+  `results/figures/mock/`; labels S1/S2/S3 checked by eye. Test data: BUSCO values near 0% (500-gene subsets).
+- ruff line length 120 kept (owner): new `ruff.toml` (ruff's default would be 88).
+
+## 2026-12-11 — mock rerun in the VM (evening)
+- `bash scripts/run_workflow.sh mock --retries 1` in VM tmux, 17:41–17:58: 22 jobs OK, no retries (console log
+  `logs/mock/run_workflow_mock_2026-12-11_1741.txt`; first start 17:40 stopped at step 04, fix in the entry below).
+- Dry runs of every mode (`tools/dryrun_modes_output.txt`): all 24, no_qc 13, no_ncbi_naming 21, no_spliceai_check
+  22, no_qc,no_ncbi_naming 10, with_repeat_masking 35 (step 04 reads the 03 masked FASTA); with_fcs stops in the VM
+  (no FCS_GX_DB_DIR, as expected).
+- Threshold 0.5: no isoform rejected on either mock region (0.8 had rejected 8 for C. siamensis).
+- Plumbing checks (test data, not for interpretation): 56 genes in S1, S2, S3; SpliceAI support ~86% of splice sites
+  in both runs; step 10 round trip OK for all three. S2 and S3 proteomes have 1 protein each with an internal stop:
+  the same alligator projection `XM_059717745.1#MARK1#3`, class UL, with a STOP and a 1-bp frameshift deletion
+  (`inactivating_mutations.tsv`). Expected with `proteome.toga2_classes` = FI,I,PI,UL.
+
+## 2026-12-11 — step 04: prepare-input without rejected items
+- Mock rerun stopped at `toga2_prepare_input` (alligator): `rejected_items.tsv` missing. TOGA2 2.0.12 writes it only
+  if something was rejected (`input_producer.py`); at threshold 0.5 nothing was on the mock region. Fix: the rule
+  creates an empty file then (empty = nothing rejected); still a declared output, so an old file is never left over.
+
+## 2026-12-11 — agent access
+- AGENTS.md (project + template): `refs.env` is no longer treated as a credentials file; agents may read it but never
+  copy its values into tracked files (owner). `config/refs.example.env` says: paths and site settings only.
+- Agents reach the Lima VM with plain `limactl shell apptainer ...` calls (owner allowed `limactl` outside the sandbox).
+
+## 2026-12-11 — legacy cleanup (owner's decisions on the audit list)
+- Deleted: old mock outputs `07_S2_integrated/` + `07_S2_integrate_input.json` (old name of S3), `busco_101603.log`
+  (project root), `metadata/samples.tsv`, `R/` (no R code; exception in RULES.md section 16), the empty
+  `SPECIES_COLORS` placeholder, one-off helper scripts in `tools/` and the folders `test_step10/`, `s2_before_utr/`,
+  `toga2_help/`, `tests/{ncbi_names,spliceai_support,spliceai_tracks}_test`. Earlier entries below that name these
+  files describe what they showed at the time. Kept: images, make_lastz_chains, nextflow_home, the image tests of
+  `fetch_containers.sh` and `spliceai_memtest/` (evidence for the 12 GB decision).
+- Also deleted (owner): old-S2 (= integrated) outputs of steps 08 (`08_S2_*`, `08_busco/S2`, `08_omark/S2*`) and 10
+  (`data/processed/mock/10_S2_ncbi_names`) and their logs in `logs/mock/`. The QC table keeps the old S2 row until
+  the next mock run rewrites it.
+- Steps 02/03: opt-in modes `with_fcs` and `with_repeat_masking` (comma-joined: both), not in `all`. With
+  `with_repeat_masking` step 04 reads `03_<genome>_softmasked.fa` (Snakefile `masked_fasta()`); otherwise the
+  original FASTA, so the default run is unchanged. Decision aid: the step 01 masking check run alone (`step01`);
+  owner confirmed both the wiring and this reading of "a separate repeat check".
+- `config/params.yaml` rewritten: one section per step in run order, every value labelled [default]/[custom]/
+  [project] with unit. Moved: `toga2.relative_length_threshold` -> `prepare_input.relative_length_threshold` (same
+  value, code updated); `repeat_masking.genomes_mock/genomes_full` -> `genomes` (the mode is the switch now).
+  Removed (never read): `mock.reference_region`, `busco.mode_annotations`, `busco.mode_assembly`,
+  `proteome.isoform_rule` (longest is fixed in the code; now a comment). `check_min_prob` comment corrected (report
+  only; TOGA2's default 0.02), also in the check script's help and report text.
+- `Used in:` lines checked against the callers with a script; fixed md5_of, run_command, start_step_log,
+  write_step_report, n50, safe_name, open_text, translate_name, region_name, covered_bases. `sequence_counts` moved
+  to `src/common.py` (used by steps 01 and 03). `safe_name` stays in nb04 (nb10 only reads the table column).
+- nb04 docstring: the '.' -> '_' renaming is kept from make_lastz_chains v2.0.9 days; whether v3.1.7 / TOGA2 accept
+  '.' was not tested. `docs/resources.md` setup row and step 02/03 rows, `project_context.md` plan steps 2-3,
+  README, server guide and methods updated.
+- Checked: Python syntax, YAML loads, every config key the code reads exists. Not checked: Snakemake dry runs
+  (the agent's sandbox could not reach the VM this time; script `tools/dryrun_modes.sh`).
+
+## 2026-12-11 — three settings: S1, S2, S3
+
+- Owner: S1 = TOGA2 with C. siamensis, S2 = TOGA2 with A. mississippiensis (was only an intermediate), S3 = both
+  integrated (was called S2). Entries above this date use the old names.
+- Code: `SETTINGS` and `setting_folder()` in the Snakefile are the one place that maps settings to folders; steps 08
+  and 10 run for all three; integrate output now `07_S3_integrated`; genome roles `reference_S1_S3` /
+  `reference_S2_S3`; `08_qc_summary.py` takes `--toga2 SETTING=FOLDER`; notebook 09 labels, figures
+  (`09_s3_reference_support`), methods, README, context, guides updated.
+- Checked: mock dry run 24 jobs (prepare_proteome_toga2, busco_proteins, omark, ncbi_names x3), generated commands
+  point to the right folders; Python syntax. Not run yet.
+- Old mock outputs `07_S2_integrated/` and `07_S2_integrate_input.json` are no longer used (not deleted).
+
+## 2026-12-11 — new rules from the owner's feedback
+
+- Added to `RULES.md`, `AGENTS.md` and `HANDOFF.md` (here and in `new-project-template`, which also got a
+  `docs/methods.md` skeleton and a README skeleton): self-contained questions with a recommendation; explain first
+  when asked a question; correct a wrong stated reason; show options' effect on real data; publication-ready
+  `docs/methods.md` with [default]/[custom]/[project] labels; README as a user manual; generic names for compute
+  resources in tracked files; one workflow command with named modes; standard tool settings by default; parameter
+  values from run records, not help texts.
+- Not yet applied: the new generic-names rule to existing files here (server name still in HANDOFF, run guide,
+  params.yaml, refs.example.env, Snakefile comments).
+
+## 2026-12-11 — run modes, README rewritten
+
+- `scripts/run_workflow.sh <mock|full> [mode]` (dataset first now); default target `all` in the Snakefile = steps 01,
+  04–08, 10. Modes: `no_qc` (without 01, 08), `no_ncbi_naming` (without 10), `no_spliceai_check`; no_* joined by
+  commas; a single step (`step06`) still works. Unknown modes stop with a message (Snakemake's own is hidden).
+- `no_spliceai_check`: the check before TOGA2 stays an input of `toga2_run` (removing an input would make
+  Snakemake rerun TOGA2 when the mode changes), so in that mode it only writes "not checked" (`--skip`, passed as a
+  shell global, not a param, for the same reason). The count after TOGA2 is left out of `all`.
+- Checked: dry runs of every mode on the mock data (all 20 jobs, no_qc 12, no_ncbi_naming 18, no_spliceai_check 18,
+  no_qc,no_ncbi_naming 10, step08 15); unknown mode -> message; `--skip` path run once (test output deleted).
+- README rewritten around the one command (no server names); `docs/server_run_guide.md` commands updated.
+- Noticed, not changed: `spliceai.check_min_prob` (0.5) is called "TOGA2's default --min_splice_prob" in
+  params.yaml and the check script; TOGA2's default is 0.02. Only the check report's count threshold.
+
+## 2026-12-11 — methods.md written in full
+
+- `docs/methods.md` rewritten as a full, publication-style methods text (owner asked): every step, each setting
+  labelled [default] / [custom] / [project], a table of deviations from defaults, and references.
+  [TO FILL] marks values known only after the full server run.
+- Sources: `config/params.yaml`, the workflow rules, TOGA2 2.0.12 help texts and the saved run arguments of the
+  mock run (`project_args_*.yaml`), versions read from the images (spliceai 1.3.1, TensorFlow 2.20.0, intronIC 3.0.0,
+  miniprot 0.18-r281, HMMER 3.4, LASTZ 1.04.52). Citations checked on PubMed; intronIC, LASTZ, make_lastz_chains,
+  miniprot and the TOGA2 preprint still to be added or checked.
+- Found while checking: `toga2.py run --help` says the default `--spliceai_correction_mode` is 0, but the code sets 3
+  (the developers' recommendation) and our runs used 3 (saved run arguments). No change needed.
+
 ## 2026-12-11 — open questions, second pass (code changed, mock not yet rerun)
 
 - Isoform threshold 0.5 (owner). U12 acceptor profile: step 04's `prepare-input` writes a full profile set computed

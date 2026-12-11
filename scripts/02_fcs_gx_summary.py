@@ -14,9 +14,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pandas as pd  # noqa: E402
+import pandas as pd
 
-from src.common import md5_of, start_step_log, write_step_report  # noqa: E402
+from src.common import md5_of, start_step_log, write_step_report
 
 
 def read_fcs_gx_report(path: Path) -> pd.DataFrame:
@@ -58,13 +58,20 @@ def main() -> None:
         report += ["## What was done\n", f"- {len(hits)} FCS-GX hits in {hits['seq_id'].nunique()} sequences."]
         if len(hits):
             by_action = hits.groupby("action").agg(sequences=("seq_id", "nunique"), bases=("hit_length", "sum"))
-            by_division = hits.groupby(["action", "div"]).agg(sequences=("seq_id", "nunique"),
-                                                              bases=("hit_length", "sum"))
-            report += ["\n## Hits per action\n", by_action.reset_index().to_markdown(index=False),
-                       "\n## Hits per action and taxonomic division\n",
-                       by_division.reset_index().to_markdown(index=False)]
-        report += ["\nNothing was removed. Which actions to apply is decided by the owner after review.",
-                   "\n## Output files\n", f"- `{args.out}`"]
+            by_division = hits.groupby(["action", "div"]).agg(
+                sequences=("seq_id", "nunique"), bases=("hit_length", "sum")
+            )
+            report += [
+                "\n## Hits per action\n",
+                by_action.reset_index().to_markdown(index=False),
+                "\n## Hits per action and taxonomic division\n",
+                by_division.reset_index().to_markdown(index=False),
+            ]
+        report += [
+            "\nNothing was removed. Which actions to apply is decided by the owner after review.",
+            "\n## Output files\n",
+            f"- `{args.out}`",
+        ]
         status = "OK"
     except Exception:
         log.error(traceback.format_exc())

@@ -13,7 +13,7 @@ rule step04:
 
 rule prepare_query_genome:
     input:
-        lambda wildcards: genome_fasta(QUERY),
+        lambda wildcards: masked_fasta(QUERY),
     output:
         twobit=f"{OUT}/04_{QUERY}.2bit",
         names=f"{OUT}/04_{QUERY}_sequence_names.tsv",
@@ -27,7 +27,7 @@ rule prepare_query_genome:
 
 rule prepare_reference_genome:
     input:
-        fasta=lambda wildcards: genome_fasta(wildcards.reference),
+        fasta=lambda wildcards: masked_fasta(wildcards.reference),
         gff=lambda wildcards: reference_gff(wildcards.reference),
     output:
         twobit=f"{OUT}/04_{{reference}}.2bit",
@@ -59,7 +59,7 @@ rule toga2_prepare_input:
         reference="|".join(REFERENCES),
     params:
         folder=f"{OUT}/04_{{reference}}_toga2_input",
-        length_threshold=config["toga2"]["relative_length_threshold"],
+        length_threshold=config["prepare_input"]["relative_length_threshold"],
     log:
         f"{LOGS}/04_{{reference}}_toga2_prepare_input.log",
     threads: 8
@@ -67,6 +67,8 @@ rule toga2_prepare_input:
         mem_mb=8000,
         runtime=240,
     shell:
+        # prepare-input writes rejected_items.tsv only if it rejected something (TOGA2 2.0.12, input_producer.py):
+        # an empty file then means "nothing rejected"
         "{TOGA2} {TOGA2_PY} prepare-input --ref_2bit {input.twobit} --ref_annot {input.gff} -f gff"
         " -o {params.folder} --intronic_cores {threads} --relative_length_threshold {params.length_threshold}"
-        " > {log} 2>&1"
+        " > {log} 2>&1 && touch {output.rejected}"

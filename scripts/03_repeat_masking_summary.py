@@ -16,11 +16,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pandas as pd  # noqa: E402
+import pandas as pd
 
-from src.common import read_fasta_records  # noqa: E402
-from src.nb01_assembly_stats import sequence_counts  # noqa: E402
-from src.paths import LOGS_DIR  # noqa: E402
+from src.common import read_fasta_records, sequence_counts
+from src.paths import LOGS_DIR
 
 
 def softmasked_percent(fasta: Path) -> float:
@@ -51,7 +50,7 @@ def main() -> None:
     parser.add_argument("--summary", required=True, type=Path)
     args = parser.parse_args()
 
-    stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+    stamp = datetime.now().astimezone().strftime("%Y-%m-%d_%H%M")
     log_dir = LOGS_DIR / args.dataset
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / f"03_repeat_masking_summary_{stamp}.log"
@@ -100,8 +99,10 @@ def main() -> None:
         ]
         report += [
             "\n## Caveats\n",
-            "- RepeatMasker's own summary per genome (repeat classes, bases masked): "
-            f"`{args.interim_dir}/03_<genome_id>_repeatmasker.tbl`.",
+            (
+                "- RepeatMasker's own summary per genome (repeat classes, bases masked): "
+                f"`{args.interim_dir}/03_<genome_id>_repeatmasker.tbl`."
+            ),
             "\n## Output files\n",
             f"- `{args.summary}`",
             f"- `{args.interim_dir}/03_<genome_id>_softmasked.fa`, `_repeatmasker.out`, `_repeatmasker.tbl`",
