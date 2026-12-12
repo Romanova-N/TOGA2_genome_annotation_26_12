@@ -38,7 +38,10 @@ Owner: review the 2026-12-11 mock run (reports in `logs/mock/*2026-12-11_17*_rep
 `results/tables/mock/08_annotation_qc.tsv`, `notebooks/09_summary.html`), run `pre-commit run --all-files` once more, review and commit.
 Owner to note: UL projections in the TOGA2 proteomes can carry stop codons (mock: MARK1 alligator projection, class UL,
 1 stop + 1 frameshift, in S2 and S3); follows from `proteome.toga2_classes` = FI,I,PI,UL (owner 2026-12-11).
-Then the server (once one works; copy `toga2.sif`): mock run, full run.
+Server mock run (2026-12-12, owner; scratch copy of the project): steps 04 prep, SpliceAI and the C. siamensis chains
+done; the alligator chains failed on the per-user SLURM job limit (pipeline's own SLURM mode). Fixed: step 05 is now
+one job per reference (Nextflow local executor inside the job). Owner: commit, `git pull` in the scratch copy, rerun
+`bash scripts/run_workflow.sh mock no_qc`; then the full run.
 
 ## Analysis steps
 
@@ -121,6 +124,7 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-11 | all | One run command: `bash scripts/run_workflow.sh <mock|full> [mode]`; default target `all` = steps 01, 04–08, 10; modes `no_qc` (without 01, 08), `no_ncbi_naming` (without 10), `no_spliceai_check` (check before TOGA2 only writes "not checked"; count after TOGA2 left out); no_* combinable with commas (owner) | before: several targets after the dataset, passed on to Snakemake by accident; dry runs of every mode checked (mock) |
 | 2026-12-11 | 02/03 | Steps 02 and 03 are opt-in modes `with_fcs` / `with_repeat_masking` (comma-joined for both), never in `all`; the user checks the assembly's contamination report and the step 01 masking check (`step01` target, run alone) beforehand; with `with_repeat_masking` steps 04-10 use the new masking (owner) | without the wiring the mode would compute a masking nothing uses |
 | 2026-12-11 | all | ruff line length 120, set in `ruff.toml` (owner); otherwise ruff 0.16's default rules, except BLE001 (agent; scripts catch every error on purpose to write the failure report, RULES.md section 12) | the style the code is written in; without a config ruff uses 88 |
+| 2026-12-12 | 05 | make_lastz_chains = one job per reference with Nextflow's local executor (server: one SLURM job, whole node, `long`, 7 days; mock: local budget in `shared`); `chains.executor`/`cluster_queue` removed (owner) | its SLURM mode queued ~1,000 jobs per reference (job arrays of 500) and hit the server's per-user job limit (mock); also ran the Nextflow head on the login node. Same pipeline parameters, so same chains |
 | 2026-12-09 | 10 | New step 10: final files of every setting with the query's NCBI sequence names (owner asked) | step 04 renames '.' -> '_' for TOGA2 |
 | 2026-12-09 | 06 | TOGA2 image keeps TOGA2's own bigWigToWig (UCSC v489, sha256-checked) with Ubuntu libs + OpenSSL 1.1.1w/libiconv from conda-forge (`ucsc_libs`); `toga2.py spliceai` run without `-nc` | conda's bigWigToWig 482 lacks `-bed`, so TOGA2 silently ran without SpliceAI; `-nc` without exec script runs `nextflow None` (TOGA2 2.0.12 bugs, `docs/notes.md`) |
 | 2026-12-09 | 06 | Full data: TOGA2 runs stop if TOGA2 cannot read the SpliceAI tracks (`06_check_spliceai_tracks.py --stop-if-unreadable`); every run reports how many splice sites have SpliceAI support | silent failure seen above |
@@ -151,6 +155,6 @@ Undecided points. Agents flag these; they don't resolve them. Each question stan
 why it matters, the options and their effect, and a recommendation.
 
 - TOGA2 image for Dardel: build on the Mac VM and copy the SIF (proposal), or PDC's `build_container` service?
-- Dardel: partition names (`server`, `chains.cluster_queue`, profile default: `main`/`memory`/`shared` proposed),
+- Dardel: partition names (`server`, `chains.partition_mock/_full`, profile default: `main`/`memory`/`shared` proposed),
   project account (`SLURM_ACCOUNT`), `busco_genome`'s 3-day limit vs the 24 h partition limit, internet on compute
   nodes (OMArk taxonomy)?

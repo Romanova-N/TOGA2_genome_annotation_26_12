@@ -61,13 +61,13 @@ Also needed once:
   Rerunning resumes and checks the files.
 - **NCBI taxonomy for OMArk**: rule `omark_taxonomy` downloads it once (needs internet where it runs). If compute
   nodes have no internet, run the mock step 08 first from a node that has it.
-- **SLURM settings** (to confirm for Dardel): partitions in `config/params.yaml` (`server`, `chains.cluster_queue`)
+- **SLURM settings** (to confirm for Dardel): partitions in `config/params.yaml` (`server`, `chains.partition_mock` / `partition_full`)
   and `workflows/profiles/slurm/config.yaml`; `slurm_account` there if Snakemake cannot find the account itself.
 
 ## 3. Mock run on the server first
 
-Checks the setup end to end in a few hours. Run inside `tmux`: Snakemake (and the make_lastz_chains Nextflow
-head process, a light local job) must keep running while the SLURM jobs run.
+Checks the setup end to end in a few hours. Run inside `tmux`: Snakemake must keep running while the SLURM jobs
+run. Run it from the scratch copy of the project, not from project storage (file limit).
 
 ```bash
 tmux new -s croc
@@ -123,14 +123,15 @@ start again from their beginning.
 
 ## 5. Resources Snakemake requests per job (SLURM)
 
-From the rules (`threads`, `mem_mb`, `runtime`, `slurm_partition`). make_lastz_chains submits its own jobs
-(1–16 CPUs, 24–80 GB as the pipeline asks, capped by `chains.task_limits_full`).
+From the rules (`threads`, `mem_mb`, `runtime`, `slurm_partition`). make_lastz_chains, TOGA2 and SpliceAI run
+their tasks inside their one job (Nextflow's local executor); chain tasks ask 1–16 CPUs, 24–80 GB, capped by
+`chains.task_limits_full`.
 
 | Rule | CPUs | Memory | Time limit (full) | Partition |
 |---|---|---|---|---|
 | fcs_gx | 48 | 512 GiB | 8 h | `server.partition_memory` |
 | toga2_spliceai, toga2_run | 128 (`toga2.threads_full`) | 220 GB (`toga2.mem_gb_full`) | 24 h | `server.partition_node` |
-| make_lastz_chains | runs on the login node (Nextflow head) | | | its jobs: `chains.cluster_queue` |
+| make_lastz_chains (one job per reference) | 128 (`chains.threads_full`) | 220 GB (`chains.mem_gb_full`) | 7 days | `chains.partition_full` |
 | toga2_prepare_input | 8 | 8 GB | 4 h | profile default |
 | busco_proteins / busco_genome | 8 | 8 / 16 GB | 12 h / 3 days | profile default |
 | omark | 8 | 20 GB | 12 h | profile default |

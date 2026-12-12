@@ -11,7 +11,6 @@
 # Tools run in Apptainer containers (config/containers.yaml), fetched once with scripts/fetch_containers.sh.
 
 import os
-import shutil
 import sys
 from pathlib import Path
 
@@ -58,10 +57,6 @@ WITH_REPEAT_MASKING = "with_repeat_masking" in MODE
 # the mode changes): with no_spliceai_check it only writes "not checked". A shell global, not a rule param, for the
 # same reason: a changed param would rerun the check and, after it, TOGA2.
 SPLICEAI_CHECK_SKIP = "--skip" if SKIP_SPLICEAI_CHECK else ""
-
-# Nextflow executor of make_lastz_chains ('auto': slurm where SLURM is installed (server), otherwise local (Mac VM))
-if config["chains"]["executor"] == "auto":
-    config["chains"]["executor"] = "slurm" if shutil.which("sbatch") else "local"
 
 GENOME_SHEET = read_genome_sheet()
 QUERY = genomes_with_role(GENOME_SHEET, "query")[0]

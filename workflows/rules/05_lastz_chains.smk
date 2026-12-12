@@ -1,14 +1,23 @@
 # Step 05: genome alignment chains with make_lastz_chains v3.1.7, each reference vs the query.
 # make_lastz_chains is a Nextflow pipeline (code in tools/, cloned by scripts/fetch_containers.sh); every step runs in
-# the make_lastz_chains container. Its jobs run locally (Mac VM) or as SLURM jobs (server): chains.executor in
-# config/params.yaml. Alignment parameters: the tool's defaults, written out in config/params.yaml
+# the make_lastz_chains container. Alignment parameters: the tool's defaults, written out in config/params.yaml
 # (chains.pipeline_parameters), because v3.1.7 keeps them only in its example params file.
 # Inputs are the step 04 2bit files (names without dots).
-# The Nextflow head process is light and runs where Snakemake runs (localrule): on the server inside tmux on the
-# login node, so it is not limited by a SLURM job's time limit. A rerun continues where it stopped (-resume).
+# One job per reference: the whole pipeline runs inside it with Nextflow's local executor, capped at the job's CPUs
+# and memory (server: one SLURM job, chains.threads_full / mem_gb_full in chains.partition_full; Mac VM: the local
+# budget). The pipeline's own SLURM mode was not used: it queues ~1,000 jobs per reference, more than the server
+# allows per user (mock 2026-12-12). A rerun continues with the finished tasks (-resume).
+
+if DATASET == "mock":
+    CHAINS_THREADS = config["resources"]["local"]["threads"]
+    CHAINS_MEM_GB = config["resources"]["local"]["mem_mb"] // 1000
+else:
+    CHAINS_THREADS = config["chains"]["threads_full"]
+    CHAINS_MEM_GB = config["chains"]["mem_gb_full"]
+# memory kept free for the Nextflow head process itself (NXF_OPTS -Xmx4g in the rule below), GB
+NEXTFLOW_HEAD_GB = 4
 
 localrules:
-    make_lastz_chains,
     make_lastz_chains_settings,
 
 
@@ -54,19 +63,10 @@ rule make_lastz_chains_settings:
             f"apptainer.runOptions = '--bind {CONTAINER_BINDS}'",
             "process.resourceLimits = ["
             f"cpus: {limits['cpus']}, memory: {limits['memory_gb']}.GB, time: {limits['time_h']}.h]",
+            # the pipeline's tasks share the job: at most its CPUs and its memory minus the Nextflow head
+            f"executor.cpus = {CHAINS_THREADS}",
+            f"executor.memory = '{CHAINS_MEM_GB - NEXTFLOW_HEAD_GB} GB'",
         ]
-        if settings["executor"] == "local":
-            local = config["resources"]["local"]
-            lines += [f"executor.cpus = {local['threads']}", f"executor.memory = '{local['mem_mb'] // 1000} GB'"]
-        else:
-            if settings["cluster_queue"]:
-                lines.append(f"process.queue = '{settings['cluster_queue']}'")
-            # the pipeline's own SLURM options, plus the project account if one is set (SLURM_ACCOUNT in refs.env)
-            options = "--signal=USR2@180 --export=ALL,SLURM_SKIP_EPILOG=1"
-            account = read_optional_refs(["SLURM_ACCOUNT"]).get("SLURM_ACCOUNT")
-            if account:
-                options += f" --account={account}"
-            lines.append(f"process.clusterOptions = '{options}'")
         Path(output.nextflow_config).write_text("\n".join(lines) + "\n")
 
 
@@ -88,11 +88,15 @@ rule make_lastz_chains:
         ),
         pipeline=MAKE_LASTZ_CHAINS_DIR,
         image=container_image("make_lastz_chains"),
-        profile=f"apptainer,{config['chains']['executor']}",
         nextflow_home=TOOLS_DIR / "nextflow_home",
         guard=heavy_guard("make_lastz_chains"),
     log:
         f"{LOGS}/05_{{reference}}_make_lastz_chains.log",
+    threads: CHAINS_THREADS
+    resources:
+        mem_mb=CHAINS_MEM_GB * 1000,
+        runtime=config["chains"][f"runtime_h_{DATASET}"] * 60,
+        slurm_partition=config["chains"][f"partition_{DATASET}"],
     shell:
         # cd into the run folder: Nextflow writes .nextflow.log and its cache there; -resume reuses finished jobs
         "{params.guard}"
@@ -103,5 +107,5 @@ rule make_lastz_chains:
         " cd {params.folder} && NXF_HOME={params.nextflow_home} NXF_CONTAINER_IMAGE={params.image}"
         " NXF_OPTS='-Xms1g -Xmx4g' nextflow run {params.pipeline}/main.nf"
         " -params-file $(basename {input.params}) -c $(basename {input.nextflow_config})"
-        " -profile {params.profile} -w work -resume) > {log} 2>&1"
+        " -profile apptainer,local -w work -resume) > {log} 2>&1"
         " && cp {params.final} {output}"

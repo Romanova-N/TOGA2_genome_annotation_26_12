@@ -11,6 +11,15 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-12 — step 05, server mock run
+- Server mock run (scratch copy): steps 04, SpliceAI and the C. siamensis chains done; alligator chains failed:
+  `sbatch: error: AssocMaxSubmitJobLimit` at REPEAT_FILLER (job arrays of 500; both references queued ~500 each,
+  the next array was refused). An earlier attempt in project storage failed on its file limit.
+- Changed (owner): step 05 runs as one job per reference with Nextflow's local executor (`executor.cpus` = job CPUs,
+  `executor.memory` = job memory - 4 GB for the Nextflow head); mock 10 CPUs / 24 GB in `chains.partition_mock`,
+  full 128 CPUs / 220 GB / 7 days in `chains.partition_full`. Pipeline parameters unchanged.
+- Checked: dry run in the VM (mock, local and slurm profiles): 2 chain jobs with 10 threads, 24 GB, 4 h. Not yet run.
+
 ## 2026-12-11 — pre-commit
 - First `pre-commit run --all-files` (owner, Mac): end-of-file fix in HANDOFF.md; ruff 0.16.9 (its default rule set
   is larger than older versions) fixed 35 findings automatically (unused `# noqa`, a loop -> `writelines`, ...) and
