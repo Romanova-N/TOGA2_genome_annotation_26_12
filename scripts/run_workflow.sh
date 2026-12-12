@@ -82,6 +82,16 @@ else
     profile=workflows/profiles/local
 fi
 
+# SLURM project account from refs.env (SLURM_ACCOUNT), passed to every sbatch call as SBATCH_ACCOUNT. Snakemake's
+# own account guess fails on the server ('sacct: invalid option'), and jobs without an account are refused there.
+refs_file="${REFS_ENV:-$HOME/refs.env}"
+if [[ -z ${SBATCH_ACCOUNT:-} && -f $refs_file ]]; then
+    account=$({ grep -E '^(export )?SLURM_ACCOUNT=' "$refs_file" || true; } | tail -1 | cut -d= -f2- | tr -d "\"'")
+    if [[ -n $account ]]; then
+        export SBATCH_ACCOUNT=$account
+    fi
+fi
+
 # heavy rules: the list in the Snakefile (one source)
 heavy_rules=$(grep '^HEAVY_RULES' workflows/Snakefile | grep -o '"[a-z0-9_]*"' | tr -d '"' | tr '\n' ' ')
 
