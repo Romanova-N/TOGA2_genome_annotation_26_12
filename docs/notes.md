@@ -11,6 +11,13 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-12 — server: mock rerun OK, full run start
+- Mock rerun on the server with the one-job chains: all 15 jobs OK (~14 min).
+- Download: the BUSCO lineage could not be unpacked in project storage (file limit); `BUSCO_DOWNLOADS_DIR` moved to
+  scratch (owner).
+- Full run (`full no_qc`) stopped at `toga2_prepare_input` (alligator): killed out of memory (8 GB) in intronIC
+  (8 workers, whole reference genome). Full data now 64 GB; mock unchanged. Peak memory not measured.
+
 ## 2026-12-12 — step 05, server mock run
 - Server mock run (scratch copy): steps 04, SpliceAI and the C. siamensis chains done; alligator chains failed:
   `sbatch: error: AssocMaxSubmitJobLimit` at REPEAT_FILLER (job arrays of 500; both references queued ~500 each,

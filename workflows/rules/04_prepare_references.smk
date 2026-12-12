@@ -64,7 +64,8 @@ rule toga2_prepare_input:
         f"{LOGS}/04_{{reference}}_toga2_prepare_input.log",
     threads: 8
     resources:
-        mem_mb=8000,
+        # full data: 8 GB was killed (out of memory) in intronIC, 8 workers on a whole reference genome (2026-12-12)
+        mem_mb=8000 if DATASET == "mock" else 64000,
         runtime=240,
     shell:
         # prepare-input writes rejected_items.tsv only if it rejected something (TOGA2 2.0.12, input_producer.py):
