@@ -11,6 +11,14 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-13 — step 05 on the server: job time vs the account limit
+- SpliceAI (full) done in ~9.5 h incl. queue; track check passed.
+- Both 7-day chain jobs stayed pending: `AssocGrpCPURunMinutesLimit`. The account's `GrpTRESRunMins` is cpu=432000;
+  one whole node counts 256 CPUs, so a 7-day job (2.6 million) can never start; 24 h jobs fit one at a time.
+- Changed (owner): chains in `main`, 12 h per attempt, `retries` 20 (2 x 256 x 720 = 368,640 fits both at once);
+  each attempt continues with the finished tasks (`-resume`). Pipeline parameters unchanged, so the same chains.
+- Consequence: the two TOGA2 runs (24 h each) run one after the other.
+
 ## 2026-12-12 — server: mock rerun OK, full run start
 - Mock rerun on the server with the one-job chains: all 15 jobs OK (~14 min).
 - Download: the BUSCO lineage could not be unpacked in project storage (file limit); `BUSCO_DOWNLOADS_DIR` moved to

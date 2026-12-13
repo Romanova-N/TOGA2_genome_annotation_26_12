@@ -73,12 +73,15 @@ chains:
   # SLURM job; its own SLURM mode queues ~1,000 jobs per reference, above the server's job limit). Mock: the local
   # budget (resources.local). [project]
   partition_mock: shared          # [project] server partition, mock: jobs smaller than a node
-  partition_full: long            # [project] server partition, full: one whole node, up to 7 days
+  partition_full: main            # [project] server partition, full: one whole node
   threads_full: 128               # [project] CPUs of the full-data job (one node)
   mem_gb_full: 220                # [project] memory of the full-data job, GB (as toga2.mem_gb_full)
   runtime_h_mock: 4               # [project] time limit of the mock job, hours
-  runtime_h_full: 168             # [project] time limit of the full-data job, hours (7 days, the partition's
-                                  #   limit); a rerun after a timeout continues with the finished tasks (-resume)
+  runtime_h_full: 12              # [project] time limit of one full-data attempt, hours. Short on purpose: the
+                                  #   project's limit on CPUs x requested minutes of running jobs fits both
+                                  #   references at once only at <= ~14 h each (2026-12-12: 7-day jobs never started)
+  retries_mock: 0                 # [project] new attempts after a failed or timed-out job
+  retries_full: 20                #   each attempt continues with the finished tasks (-resume); 20 x 12 h = 10 days
   # Upper limits per pipeline task (Nextflow resourceLimits): larger requests, also retries with more memory, are
   # lowered to these, so that every task fits into the job above. The pipeline asks 24-80 GB per task; mock tasks
   # are tiny, so the mock limit lets several run at once. [project]

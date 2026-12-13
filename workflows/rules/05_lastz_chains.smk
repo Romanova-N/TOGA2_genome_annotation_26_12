@@ -6,7 +6,9 @@
 # One job per reference: the whole pipeline runs inside it with Nextflow's local executor, capped at the job's CPUs
 # and memory (server: one SLURM job, chains.threads_full / mem_gb_full in chains.partition_full; Mac VM: the local
 # budget). The pipeline's own SLURM mode was not used: it queues ~1,000 jobs per reference, more than the server
-# allows per user (mock 2026-12-12). A rerun continues with the finished tasks (-resume).
+# allows per user (mock 2026-12-12). A rerun continues with the finished tasks (-resume). Full data: short attempts
+# (chains.runtime_h_full) that Snakemake resubmits after a timeout (chains.retries_full), because the server limits
+# CPUs x requested time of all running jobs of the project.
 
 if DATASET == "mock":
     CHAINS_THREADS = config["resources"]["local"]["threads"]
@@ -93,6 +95,7 @@ rule make_lastz_chains:
     log:
         f"{LOGS}/05_{{reference}}_make_lastz_chains.log",
     threads: CHAINS_THREADS
+    retries: config["chains"][f"retries_{DATASET}"]
     resources:
         mem_mb=CHAINS_MEM_GB * 1000,
         runtime=config["chains"][f"runtime_h_{DATASET}"] * 60,

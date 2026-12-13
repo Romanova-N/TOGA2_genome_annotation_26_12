@@ -93,7 +93,7 @@ also runs the earlier steps it needs):
 | Order | Command | Heavy jobs (asks first) | Rough need (full data) |
 |---|---|---|---|
 | 1 | `bash scripts/run_workflow.sh full step01` | – | minutes |
-| 2 | `bash scripts/run_workflow.sh full step05` | LASTZ chains ×2 | ~1,000–3,000 small SLURM jobs; 0.5–3 days |
+| 2 | `bash scripts/run_workflow.sh full step05` | LASTZ chains ×2 | one whole-node job per reference, 12 h attempts; 1–4 days |
 | 3 | `bash scripts/run_workflow.sh full step06` | SpliceAI, TOGA2 run ×2 | one whole-node job each; ≤ 24 h each |
 | 4 | `bash scripts/run_workflow.sh full step07` | – | < 1 h |
 | 5 | `bash scripts/run_workflow.sh full step08` | – | hours (BUSCO genome mode longest) |
@@ -109,7 +109,8 @@ TOGA2 runs).
 ### Interruptions
 
 Rerun the same command. make_lastz_chains continues where it stopped (Nextflow `-resume`); other interrupted jobs
-start again from their beginning.
+start again from their beginning. A chain job that reaches its 12 h limit is resubmitted by Snakemake itself
+(`chains.retries_full`) and continues the same way.
 
 ### Where results appear
 
@@ -131,14 +132,18 @@ their tasks inside their one job (Nextflow's local executor); chain tasks ask 1�
 |---|---|---|---|---|
 | fcs_gx | 48 | 512 GiB | 8 h | `server.partition_memory` |
 | toga2_spliceai, toga2_run | 128 (`toga2.threads_full`) | 220 GB (`toga2.mem_gb_full`) | 24 h | `server.partition_node` |
-| make_lastz_chains (one job per reference) | 128 (`chains.threads_full`) | 220 GB (`chains.mem_gb_full`) | 7 days | `chains.partition_full` |
-| toga2_prepare_input | 8 | 8 GB | 4 h | profile default |
+| make_lastz_chains (one job per reference) | 128 (`chains.threads_full`) | 220 GB (`chains.mem_gb_full`) | 12 h per attempt, up to 20 attempts | `chains.partition_full` |
+| toga2_prepare_input | 8 | 64 GB (mock 8 GB) | 4 h | profile default |
 | busco_proteins / busco_genome | 8 | 8 / 16 GB | 12 h / 3 days | profile default |
 | omark | 8 | 20 GB | 12 h | profile default |
 | others | 1 | 4–8 GB | 2 h | profile default |
 
-`busco_genome` asks for 3 days: on Dardel (24 h limit outside `long`) it needs a partition change or a smaller
-limit after the mock run shows its speed.
+`busco_genome` asks for 3 days, within the limit of the profile's default partition (7 days).
+
+The project account limits the sum of CPUs x requested minutes of all its running jobs (SLURM
+`GrpTRESRunMins`; `sacctmgr show assoc where account=<account> format=Account,User,GrpTRESRunMins%45`). A whole
+node counts with all its hardware threads (256), so time limits are kept short: 7-day chain jobs never started
+(2026-12-12), the two TOGA2 runs (24 h each) run one after the other.
 
 ## 6. Untested
 
