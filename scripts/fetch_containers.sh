@@ -194,7 +194,8 @@ check() {
         record_failure "check $name: $label"
         return 0
     fi
-    output="$(echo "$output" | { grep -v '^\s*$' || true; } | head -1)"
+    # skip empty lines and Apptainer's own notes (server: "INFO:    fuse2fs not found, ...")
+    output="$(echo "$output" | { grep -v -e '^\s*$' -e '^INFO: ' || true; } | head -1)"
     echo "ok: $name: $label: $output"
     echo "| $name | $label | ${output//|/\\|} |" >> "$versions"
 }

@@ -42,8 +42,8 @@ Server (scratch copy of the project): mock run OK (2026-12-12, 15/15 jobs, ~14 m
 2026-12-12: step 04 and SpliceAI done (SpliceAI ~9.5 h incl. queue), SpliceAI track check passed. The chain jobs
 (7 days each) never started: the project's limit on CPUs x requested minutes of running jobs is 432,000, one whole
 node counts 256 CPUs. Changed: chains in 12 h attempts in `main`, resubmitted by Snakemake (`chains.retries_full`).
-Owner: commit, `git pull`, restart `full no_qc`; then QC prerequisites (BUSCO/OMArk images, compute-node internet),
-`step08_comparisons` in parallel, `full` after TOGA2.
+Restarted 2026-12-13 10:16: both chain jobs running. Next: QC prerequisites (BUSCO/OMArk images; compute nodes
+have internet, checked 2026-12-13), `step08_comparisons` in parallel, `full` after TOGA2.
 
 ## Analysis steps
 
@@ -158,5 +158,3 @@ Undecided points. Agents flag these; they don't resolve them. Each question stan
 why it matters, the options and their effect, and a recommendation.
 
 - TOGA2 image for Dardel: build on the Mac VM and copy the SIF (proposal), or PDC's `build_container` service?
-- Server: internet on compute nodes (OMArk taxonomy)? Partitions, account and time limits checked 2026-12-13
-  (`busco_genome`'s 3 days fit the default partition).

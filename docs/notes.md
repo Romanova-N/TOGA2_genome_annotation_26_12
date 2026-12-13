@@ -18,6 +18,8 @@ Format:
 - Changed (owner): chains in `main`, 12 h per attempt, `retries` 20 (2 x 256 x 720 = 368,640 fits both at once);
   each attempt continues with the finished tasks (`-resume`). Pipeline parameters unchanged, so the same chains.
 - Consequence: the two TOGA2 runs (24 h each) run one after the other.
+- Restarted 10:16: both chain jobs running. Compute nodes reach the NCBI FTP site (`srun ... curl -sI`: HTTP 200),
+  so OMArk's taxonomy download (rule `omark_taxonomy`) can run as a SLURM job.
 
 ## 2026-12-12 — server: mock rerun OK, full run start
 - Mock rerun on the server with the one-job chains: all 15 jobs OK (~14 min).
