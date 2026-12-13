@@ -14,7 +14,7 @@
 #   with_fcs             adds step 02, FCS-GX contamination screen (report only; server with 512 GiB RAM)
 #   with_repeat_masking  adds step 03, RepeatModeler + RepeatMasker; steps 04-10 then use the new masking
 #   several modes joined by commas, e.g. no_qc,no_ncbi_naming or with_fcs,with_repeat_masking
-#   advanced: a single step (step01 ... step10) or an output file instead of a mode
+#   advanced: a single step (step01 ... step10, step08_comparisons) or an output file instead of a mode
 #   (step01 alone = the masking check to decide on with_repeat_masking)
 # e.g. bash scripts/run_workflow.sh mock
 #      bash scripts/run_workflow.sh full no_qc -n        (-n = dry run: only list the jobs)
@@ -33,11 +33,12 @@ if [[ $# -lt 1 || $1 == -h || $1 == --help ]]; then
 fi
 dataset=$1
 shift
-# second word: a mode (target 'all'), or a single step / output file as the target; options start with '-'
+# second word: a mode (target 'all'), or a single step (e.g. step06, step08_comparisons) / output file as the target;
+# options start with '-'
 mode=all
 target=all
 if [[ $# -gt 0 && $1 != -* ]]; then
-    if [[ $1 =~ ^step[0-9]+$ || $1 == */* ]]; then
+    if [[ $1 =~ ^step[0-9]+(_[a-z_]+)?$ || $1 == */* ]]; then
         target=$1
     else
         mode=$1

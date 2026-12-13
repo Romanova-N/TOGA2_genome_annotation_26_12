@@ -20,6 +20,11 @@ Format:
 - Consequence: the two TOGA2 runs (24 h each) run one after the other.
 - Restarted 10:16: both chain jobs running. Compute nodes reach the NCBI FTP site (`srun ... curl -sI`: HTTP 200),
   so OMArk's taxonomy download (rule `omark_taxonomy`) can run as a SLURM job.
+- BUSCO and OMArk images fetched on the server (temp and cache in scratch; in project storage the unpacking hit the
+  file limit); tool checks OK.
+- `run_workflow.sh` accepted only `stepNN` as a target, so `step08_comparisons` (QC without TOGA2 results: RefSeq
+  annotations, BUSCO genome) was refused as an unknown mode; now `stepNN_<name>` is accepted too. Checked: mock dry
+  run in the VM, 24 jobs (BUSCO, OMArk, BUSCO genome; no TOGA2 job).
 
 ## 2026-12-12 — server: mock rerun OK, full run start
 - Mock rerun on the server with the one-job chains: all 15 jobs OK (~14 min).
