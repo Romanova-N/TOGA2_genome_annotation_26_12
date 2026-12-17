@@ -165,7 +165,7 @@ settings were TOGA2 defaults [default]:
 - contigs ≥ 500 bp;
 - probabilities ≥ 0.001 kept, rounded to 4 decimals.
 
-Only the compute settings were changed: 500 parallel jobs (the default), 12 GB memory per job (default 24 GB) and
+Only the compute settings were changed: 500 parallel jobs (the default), 4 GB memory per job (default 24 GB) and
 2 TensorFlow threads per job. These affect run time, not the predictions.
 
 **Checks [project].** TOGA2 does not report it when it cannot read the SpliceAI tracks; it then annotates without
@@ -338,7 +338,7 @@ of the choice of reference, not the effect of distance alone.
 | 04 | prepare-input | `--relative_length_threshold` | 0.5 | 0.8 | keep more alternative isoforms, still exclude short fragments |
 | 06 | TOGA2 run | non-canonical U12 acceptor profile | equiprobable | prepare-input's computed profile | follows the TOGA2 developers' practice since v2.0.8 |
 | 05 | make_lastz_chains | memory / time per task | LASTZ 1.6 GB, 10 h; gap filling 2 GB, 6 h; chain scoring 8 GB; chaining steps 10 h | 24 GB, 30 min; 24 GB, 30 min; 50 GB; 2 h | compute only (measured LASTZ peak 1.2 GB; long tasks were killed at 30 min) |
-| 06 | TOGA2 spliceai | memory per job | 12 GB | 24 GB | compute only (measured peak 3.3 GB) |
+| 06 | TOGA2 spliceai | memory per job | 4 GB | 24 GB | compute only (measured ~3.4 GB per job; sets how many jobs run at once) |
 | 06 | TOGA2 image | CESAR2 profile-path buffer | 1,024 bytes | 256 bytes | bug fix; algorithm unchanged |
 | 07 | integrate | input BED | with UTRs | either allowed | S3 keeps UTRs like S1 and S2 |
 | 07 | integrate | run priority | *C. siamensis* first | input order | stated explicitly |

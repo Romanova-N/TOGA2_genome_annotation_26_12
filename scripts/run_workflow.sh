@@ -102,7 +102,7 @@ describe() {
         fcs_gx) echo "FCS-GX: 48 CPUs, 512 GiB RAM node (partition server.partition_memory), ~10 min-1 h" ;;
         repeatmodeler) echo "RepeatModeler: 32 CPUs, 64-128 GB, 2-5 days" ;;
         repeatmasker) echo "RepeatMasker: 32 CPUs, 16-32 GB, 0.5-1 day" ;;
-        toga2_spliceai) echo "SpliceAI (TOGA2): one whole-node SLURM job (500 chunks x 12 GB inside), up to 24 h" ;;
+        toga2_spliceai) echo "SpliceAI (TOGA2): one whole-node SLURM job (500 chunks x 4 GB inside), up to 24 h" ;;
         make_lastz_chains) echo "LASTZ chains: one whole-node SLURM job per reference, 12 h attempts resubmitted until done, 1-4 days" ;;
         toga2_run) echo "TOGA2 run: one whole-node SLURM job per reference, up to 24 h" ;;
         *) echo "$1" ;;

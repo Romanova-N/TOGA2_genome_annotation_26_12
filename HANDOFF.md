@@ -45,6 +45,7 @@ node counts 256 CPUs. Changed: chains in 12 h attempts in `main`, resubmitted by
 Restarted 2026-12-13 10:16; stopped 2026-12-16: with the pipeline's task requests only 9 LASTZ tasks ran at once and
 the long ones were killed at 30 min without ever being retried (`docs/notes.md` 2026-12-16). Fixed by
 `chains.task_resources` (uncommitted). Scratch backed up as tar files to project storage before the server migration.
+SpliceAI memory per job 12 -> 4 GB (2026-12-16), so SpliceAI and everything after it rerun (owner: rerun all).
 Next: restore scratch at the same path, pull the change, restart `full no_qc` (chains resume), then QC
 (`step08_comparisons`; BUSCO proteins need more than 8 GB, open) and `full` after TOGA2.
 
@@ -110,7 +111,8 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-09 | 05 | make_lastz_chains v3.1.7, not v4.0.0 (owner) | v4.0.0 is a rewrite released 2026-12-08, untested here |
 | 2026-12-09 | all | Lima VM recreated with only the project folder (writable), `~/Server/ref_sequences` and `~/Server/databases` (read-only) mounted; `refs.env` moved to `~/Server/ref_sequences/` with full paths | owner: the first VM saw the whole Mac home incl. `~/.ssh` |
 | 2026-12-09 | 06 | ~~SpliceAI memory per chunk stays at the tool default (24 GB) until the mock run is measured~~ superseded 2026-12-10 | one node = 220 GB, i.e. 9 chunks at once |
-| 2026-12-10 | 06 | SpliceAI memory per chunk on the full data: 12 GB (`spliceai.memory_limit_gb_full`; owner, "to be safe") | mock: largest SpliceAI process 3.3 GB; 18 chunks at once on one node |
+| 2026-12-10 | 06 | ~~SpliceAI memory per chunk on the full data: 12 GB (`spliceai.memory_limit_gb_full`; owner, "to be safe")~~ superseded 2026-12-16 | mock: largest SpliceAI process 3.3 GB; 18 chunks at once on one node |
+| 2026-12-16 | 06 | SpliceAI memory per job on the full data: 4 GB (owner; full rerun planned) | full run at 12 GB: 18 jobs at once, ~36 of 128 CPUs busy, predictions 7.8 h; ~3.4 GB per job; 4 GB → 55 at once |
 | 2026-12-09 | 02 | FCS-GX: `run_gx.py` is called without `--phone-home-label`, so no usage report is sent; `fcs.py`'s off-switch variables set as well; `fetch_containers.sh` fails if the image's reporting code changes | read in the 0.5.5 image (`docs/notes.md` 2026-12-09) |
 | 2026-12-09 | 06 | TOGA2 and SpliceAI run inside their container with Nextflow's local executor, one SLURM job on one node each (128 CPUs / 220 GB proposed) | TOGA2 cannot submit SLURM jobs from inside a container without host SLURM binds (developers' README) |
 | 2026-12-09 | 03 | No step 03 at all, also not on the mock (owner) | existing soft-masking kept |

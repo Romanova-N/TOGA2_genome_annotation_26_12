@@ -129,8 +129,10 @@ spliceai:
   jobs_mock: 8                    # [custom] parallel chunks (the default 500 is for full genomes)
   jobs_full: 500                  # [default] parallel chunks
   memory_limit_gb_mock: 12        # [custom] memory per job, GB (as in the Mac mock run); VM budget: 2 at once
-  memory_limit_gb_full: 12        # [custom] memory per job, GB (default 24; owner 2026-12-10: mock peak 3.3 GB per
-                                  #   job, x ~3.5 margin; one node: 220 GB / 12 = 18 jobs at once)
+  memory_limit_gb_full: 4         # [custom] memory per job, GB (default 24). Sets how many jobs run at once, not
+                                  #   enforced. Full run 2026-12-12 at 12 GB: 18 jobs at once, ~36 of 128 CPUs busy,
+                                  #   predictions 7.8 h, ~3.4 GB per job (MaxRSS 61.5 GB / 18). 4 GB: 55 at once,
+                                  #   ~110 CPUs (2 TensorFlow threads each); owner 2026-12-16
   tensorflow_threads: 2           # [project] CPU threads per SpliceAI job
   # Our check before TOGA2 that TOGA2 can read the SpliceAI tracks (scripts/06_check_spliceai_tracks.py)
   check_sequences: 5              # [project] read the N longest query sequences

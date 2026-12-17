@@ -26,6 +26,11 @@ Format:
 - Checked in the VM: Nextflow merges the block over the pipeline's config (`nextflow config`); mock dry run reruns
   `make_lastz_chains_settings` (code changed) and then the chains and everything after them. Not run on data.
 - Scratch backed up to project storage as tar files before the server migration (owner).
+- SpliceAI (full run 2026-12-12, `sacct` + `TOGA2.txt`): 9.6 h = 3 min preparation, 7.8 h predictions, 1.7 h
+  aggregation. TotalCPU 282 h, i.e. ~36 CPUs busy during predictions = 18 jobs x 2 TensorFlow threads: TOGA2's
+  Nextflow starts as many 12 GB jobs as fit in the job's memory. MaxRSS 61.5 GB, ~3.4 GB per job.
+- Changed (owner; everything will be rerun): `spliceai.memory_limit_gb_full` 12 -> 4 GB, 55 jobs at once (~110 CPUs);
+  predictions ~2.6 h (estimate). Compute only. Changing it reruns SpliceAI and everything after it.
 
 ## 2026-12-13 — step 05 on the server: job time vs the account limit
 - SpliceAI (full) done in ~9.5 h incl. queue; track check passed.
