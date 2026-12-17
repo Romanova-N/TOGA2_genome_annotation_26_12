@@ -11,6 +11,22 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-16 — step 05: chain tasks did not fill the node
+- Full run, C. siamensis, attempt of 2026-12-14 (Nextflow trace): in 12 h 15 LASTZ tasks finished and 199 were
+  killed at the 30 min limit; exactly 9 ran at a time (pipeline: 24 GB per task in 216 GB). The retries (48 GB, 1 h)
+  never started: new 24 GB tasks always took the freed memory first. So the chains could not finish.
+- Task count: 20 reference parts x 401 query bundles (max. 100 scaffolds each) = 8,020 LASTZ tasks (rebuilt with the
+  pipeline's `partition.py`; matches the log). From 70 finished tasks: time ≈ 0.014 min x reference Mb x query Mb,
+  ~1,300–2,100 CPU-h in total, 13–17% of tasks over 30 min, longest ~1.5–2.5 h (estimates); peak memory 0.3–1.2 GB,
+  growing with the reference chunk.
+- Changed (owner): `chains.task_resources` in `config/params.yaml`, written into `05_nextflow.config` by the rule:
+  LASTZ 1.6 GB x attempt and 10 h (128 at once), REPEAT_FILLER 2 GB x attempt and 6 h, CHAINTOOLS_SCORE
+  8 GB x attempt (pipeline: 50 GB, 4 at once), `process_medium` 10 h. Compute only: same chains; finished tasks are
+  kept on resume (their commands do not contain memory or time).
+- Checked in the VM: Nextflow merges the block over the pipeline's config (`nextflow config`); mock dry run reruns
+  `make_lastz_chains_settings` (code changed) and then the chains and everything after them. Not run on data.
+- Scratch backed up to project storage as tar files before the server migration (owner).
+
 ## 2026-12-13 — step 05 on the server: job time vs the account limit
 - SpliceAI (full) done in ~9.5 h incl. queue; track check passed.
 - Both 7-day chain jobs stayed pending: `AssocGrpCPURunMinutesLimit`. The account's `GrpTRESRunMins` is cpu=432000;

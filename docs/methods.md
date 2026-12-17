@@ -149,6 +149,12 @@ example parameter file:
 
 The final `*.allfilled.chain.gz` was used as TOGA2 input.
 
+Compute settings only [custom]: the pipeline ran with Nextflow's local executor inside one job per reference, and
+the memory and time requested per task were changed so that the tasks fill the node: LASTZ 1.6 GB and 10 h
+(pipeline: 24 GB, 30 min; measured peak 1.2 GB), gap filling 2 GB and 6 h (24 GB, 30 min), chain scoring 8 GB
+(50 GB), and 10 h for the chaining steps (2 h). Memory doubled on each retry as in the pipeline. These settings do
+not change the alignments.
+
 ## Splice-site predictions (step 06)
 
 SpliceAI (Jaganathan et al. 2019; spliceai 1.3.1, TensorFlow 2.20.0) was run on the whole query assembly with
@@ -331,6 +337,7 @@ of the choice of reference, not the effect of distance alone.
 | 04 | all | Sequence names | '.' → '_' (reverted in step 10) | — | tool compatibility; no effect on content |
 | 04 | prepare-input | `--relative_length_threshold` | 0.5 | 0.8 | keep more alternative isoforms, still exclude short fragments |
 | 06 | TOGA2 run | non-canonical U12 acceptor profile | equiprobable | prepare-input's computed profile | follows the TOGA2 developers' practice since v2.0.8 |
+| 05 | make_lastz_chains | memory / time per task | LASTZ 1.6 GB, 10 h; gap filling 2 GB, 6 h; chain scoring 8 GB; chaining steps 10 h | 24 GB, 30 min; 24 GB, 30 min; 50 GB; 2 h | compute only (measured LASTZ peak 1.2 GB; long tasks were killed at 30 min) |
 | 06 | TOGA2 spliceai | memory per job | 12 GB | 24 GB | compute only (measured peak 3.3 GB) |
 | 06 | TOGA2 image | CESAR2 profile-path buffer | 1,024 bytes | 256 bytes | bug fix; algorithm unchanged |
 | 07 | integrate | input BED | with UTRs | either allowed | S3 keeps UTRs like S1 and S2 |

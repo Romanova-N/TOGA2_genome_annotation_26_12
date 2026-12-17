@@ -8,7 +8,8 @@
 # budget). The pipeline's own SLURM mode was not used: it queues ~1,000 jobs per reference, more than the server
 # allows per user (mock 2026-12-12). A rerun continues with the finished tasks (-resume). Full data: short attempts
 # (chains.runtime_h_full) that Snakemake resubmits after a timeout (chains.retries_full), because the server limits
-# CPUs x requested time of all running jobs of the project.
+# CPUs x requested time of all running jobs of the project. Memory and time of some tasks are set in
+# chains.task_resources (compute only: the pipeline's requests let only 9 LASTZ tasks run at once on a node).
 
 if DATASET == "mock":
     CHAINS_THREADS = config["resources"]["local"]["threads"]
@@ -69,6 +70,20 @@ rule make_lastz_chains_settings:
             f"executor.cpus = {CHAINS_THREADS}",
             f"executor.memory = '{CHAINS_MEM_GB - NEXTFLOW_HEAD_GB} GB'",
         ]
+        # task requests replacing the pipeline's own (chains.task_resources); withName wins over the pipeline's
+        # withLabel, and the limits above still apply
+        lines.append("process {")
+        for task in settings["task_resources"]:
+            if "with_name" in task:
+                lines.append(f"  withName: '{task['with_name']}' {{")
+            else:
+                lines.append(f"  withLabel: '{task['with_label']}' {{")
+            if "memory_mb" in task:
+                lines.append(f"    memory = {{ {task['memory_mb']}.MB * task.attempt }}")
+            if "time_h" in task:
+                lines.append(f"    time = {task['time_h']}.h")
+            lines.append("  }")
+        lines.append("}")
         Path(output.nextflow_config).write_text("\n".join(lines) + "\n")
 
 

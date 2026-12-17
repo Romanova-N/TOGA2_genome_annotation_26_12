@@ -42,8 +42,11 @@ Server (scratch copy of the project): mock run OK (2026-12-12, 15/15 jobs, ~14 m
 2026-12-12: step 04 and SpliceAI done (SpliceAI ~9.5 h incl. queue), SpliceAI track check passed. The chain jobs
 (7 days each) never started: the project's limit on CPUs x requested minutes of running jobs is 432,000, one whole
 node counts 256 CPUs. Changed: chains in 12 h attempts in `main`, resubmitted by Snakemake (`chains.retries_full`).
-Restarted 2026-12-13 10:16: both chain jobs running. Next: QC prerequisites (BUSCO/OMArk images; compute nodes
-have internet, checked 2026-12-13), `step08_comparisons` in parallel, `full` after TOGA2.
+Restarted 2026-12-13 10:16; stopped 2026-12-16: with the pipeline's task requests only 9 LASTZ tasks ran at once and
+the long ones were killed at 30 min without ever being retried (`docs/notes.md` 2026-12-16). Fixed by
+`chains.task_resources` (uncommitted). Scratch backed up as tar files to project storage before the server migration.
+Next: restore scratch at the same path, pull the change, restart `full no_qc` (chains resume), then QC
+(`step08_comparisons`; BUSCO proteins need more than 8 GB, open) and `full` after TOGA2.
 
 ## Analysis steps
 
@@ -128,6 +131,7 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-11 | all | ruff line length 120, set in `ruff.toml` (owner); otherwise ruff 0.16's default rules, except BLE001 (agent; scripts catch every error on purpose to write the failure report, RULES.md section 12) | the style the code is written in; without a config ruff uses 88 |
 | 2026-12-12 | 05 | make_lastz_chains = one job per reference with Nextflow's local executor (server: one SLURM job, whole node, `long`, 7 days; mock: local budget in `shared`); `chains.executor`/`cluster_queue` removed (owner) | its SLURM mode queued ~1,000 jobs per reference (job arrays of 500) and hit the server's per-user job limit (mock); also ran the Nextflow head on the login node. Same pipeline parameters, so same chains |
 | 2026-12-13 | 05 | Full-data chains: 12 h attempts in the whole-node partition, up to 20, each continuing with the finished tasks (owner) | the project's limit on CPUs x requested minutes of running jobs (432,000) never started the 7-day jobs; 2 x 256 x 720 fits both references at once |
+| 2026-12-16 | 05 | Chain task requests replaced (compute only): LASTZ 1.6 GB x attempt / 10 h, gap filling 2 GB x attempt / 6 h, chain scoring 8 GB x attempt, chaining steps 10 h (`chains.task_resources`; owner) | full run 2026-12-14: 9 tasks at once, 199 of 214 LASTZ tasks killed at 30 min, retries never started; measured LASTZ peak 1.2 GB; 8,020 tasks for C. siamensis |
 | 2026-12-09 | 10 | New step 10: final files of every setting with the query's NCBI sequence names (owner asked) | step 04 renames '.' -> '_' for TOGA2 |
 | 2026-12-09 | 06 | TOGA2 image keeps TOGA2's own bigWigToWig (UCSC v489, sha256-checked) with Ubuntu libs + OpenSSL 1.1.1w/libiconv from conda-forge (`ucsc_libs`); `toga2.py spliceai` run without `-nc` | conda's bigWigToWig 482 lacks `-bed`, so TOGA2 silently ran without SpliceAI; `-nc` without exec script runs `nextflow None` (TOGA2 2.0.12 bugs, `docs/notes.md`) |
 | 2026-12-09 | 06 | Full data: TOGA2 runs stop if TOGA2 cannot read the SpliceAI tracks (`06_check_spliceai_tracks.py --stop-if-unreadable`); every run reports how many splice sites have SpliceAI support | silent failure seen above |

@@ -87,6 +87,15 @@ chains:
   # are tiny, so the mock limit lets several run at once. [project]
   task_limits_mock: {cpus: 2, memory_gb: 4, time_h: 4}
   task_limits_full: {cpus: 16, memory_gb: 200, time_h: 24}
+  # Task requests replacing the pipeline's own (compute only, same chains). Memory is not enforced by the local
+  # executor: it only sets how many tasks run at once (job memory / request); it doubles on each retry. The
+  # pipeline's 24 GB / 30 min for LASTZ let 9 tasks run at once and killed the long ones, whose 48 GB retries never
+  # found free memory (full run 2026-12-14: 15 tasks done, 199 killed in 12 h). Time is only a kill limit. [custom]
+  task_resources:
+    - {with_name: '.*:LASTZ', memory_mb: 1600, time_h: 10}           # measured peak 1.2 GB; longest ~2.5 h (estimate)
+    - {with_name: '.*:REPEAT_FILLER', memory_mb: 2000, time_h: 6}    # mock peak 17 MB; full not measured
+    - {with_name: '.*:CHAINTOOLS_SCORE', memory_mb: 8000}            # pipeline: 50 GB (4 at once); 1,000 tasks
+    - {with_label: process_medium, time_h: 10}                       # chaining steps; pipeline: 2 h
   # Alignment and chaining parameters: all [default] (v3.1.7 params.json, written out because the pipeline has no
   # built-in defaults for them). Chain cleaning uses the pipeline's own default (clean_chain_parameters).
   pipeline_parameters:
