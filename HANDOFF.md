@@ -44,10 +44,17 @@ Server (scratch copy of the project): mock run OK (2026-12-12, 15/15 jobs, ~14 m
 node counts 256 CPUs. Changed: chains in 12 h attempts in `main`, resubmitted by Snakemake (`chains.retries_full`).
 Restarted 2026-12-13 10:16; stopped 2026-12-16: with the pipeline's task requests only 9 LASTZ tasks ran at once and
 the long ones were killed at 30 min without ever being retried (`docs/notes.md` 2026-12-16). Fixed by
-`chains.task_resources` (uncommitted). Scratch backed up as tar files to project storage before the server migration.
+`chains.task_resources` (`ebcbc39`). Scratch backed up as tar files to project storage before the server migration.
 SpliceAI memory per job 12 -> 4 GB (2026-12-16), so SpliceAI and everything after it rerun (owner: rerun all).
-Next: restore scratch at the same path, pull the change, restart `full no_qc` (chains resume), then QC
-(`step08_comparisons`; BUSCO proteins need more than 8 GB, open) and `full` after TOGA2.
+Restarted after the migration: SpliceAI done, chains running, with the unpatched TOGA2 image. 2026-12-23: alligator
+in gap filling (330 of 1,000 tasks), both chain jobs waiting in the queue; gap filling sped up (decision table).
+Next (owner, 2026-12-21):
+1. Let the full run (`full no_qc`) finish; nothing is pulled on the server before that.
+2. Analyse the UTRs of the unpatched S1 and S2 runs, above all of genes split across scaffolds.
+3. Add `toga2_utr_fragments.patch` to `workflows/containers/toga2.def`, rebuild the image, pull, and rerun step 06
+   (TOGA2 runs only; chains and SpliceAI tracks are reused), 07 and 10. Keep a copy of the unpatched step 06, 07 and 10
+   outputs first: the rerun overwrites them.
+4. QC (`step08_comparisons`; BUSCO proteins need more than 8 GB, open) and `full`, on the patched annotations.
 
 ## Analysis steps
 
@@ -67,6 +74,7 @@ all via Snakemake, every tool in an Apptainer container. Status below: in this (
 | 08 | `workflows/rules/08_annotation_qc.smk` | done, VM | 2026-12-11 (mock) | BUSCO (proteins + genome), OMArk, TOGA2 classes, gene structure; table `results/tables/<ds>/08_annotation_qc.tsv` |
 | 09 | `notebooks/09_summary.ipynb` | done, VM (fresh kernel, 6 s; HTML exported) | 2026-12-11 (mock) | table + 6 figures in `results/figures/<ds>/` |
 | 10 | `workflows/rules/10_ncbi_names.smk` | done, VM | 2026-12-11 (mock) | S1/S2/S3 BED, GTF, pseudogenes, mutations, BigBed with NCBI sequence names; round-trip checked |
+| 11 | `notebooks/11_utr_fix.ipynb`, `scripts/11_build_utr_projector.sh`, `scripts/11_run_toga2_patched.sh` | done, VM (mock only) | 2026-12-21 (mock) | check of the TOGA2 patch `workflows/containers/toga2_utr_fragments.patch` (UTRs of genes split across scaffolds); NOT yet in the TOGA2 image or the workflow |
 
 ## Decisions and evidence
 
@@ -134,6 +142,8 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-12 | 05 | make_lastz_chains = one job per reference with Nextflow's local executor (server: one SLURM job, whole node, `long`, 7 days; mock: local budget in `shared`); `chains.executor`/`cluster_queue` removed (owner) | its SLURM mode queued ~1,000 jobs per reference (job arrays of 500) and hit the server's per-user job limit (mock); also ran the Nextflow head on the login node. Same pipeline parameters, so same chains |
 | 2026-12-13 | 05 | Full-data chains: 12 h attempts in the whole-node partition, up to 20, each continuing with the finished tasks (owner) | the project's limit on CPUs x requested minutes of running jobs (432,000) never started the 7-day jobs; 2 x 256 x 720 fits both references at once |
 | 2026-12-16 | 05 | Chain task requests replaced (compute only): LASTZ 1.6 GB x attempt / 10 h, gap filling 2 GB x attempt / 6 h, chain scoring 8 GB x attempt, chaining steps 10 h (`chains.task_resources`; owner) | full run 2026-12-14: 9 tasks at once, 199 of 214 LASTZ tasks killed at 30 min, retries never started; measured LASTZ peak 1.2 GB; 8,020 tasks for C. siamensis |
+| 2026-12-23 | 05 | Gap filling 1.6 GB per task (was 2 GB) and 13.5 h attempts (was 12 h) (owner) | full alligator: 1.13 GB peak, 1 CPU, ~185 min per task; 330 -> 512 tasks per attempt; resume checked on the mock (`docs/notes.md` 2026-12-23) |
+| 2026-12-21 | 06 | TOGA2 UTR patch goes into the image only after the full unpatched run is finished and its UTRs are analysed; then TOGA2 is rerun (owner) | shows the size of the problem on the full data and gives a before/after comparison; mock: notebook 11 |
 | 2026-12-09 | 10 | New step 10: final files of every setting with the query's NCBI sequence names (owner asked) | step 04 renames '.' -> '_' for TOGA2 |
 | 2026-12-09 | 06 | TOGA2 image keeps TOGA2's own bigWigToWig (UCSC v489, sha256-checked) with Ubuntu libs + OpenSSL 1.1.1w/libiconv from conda-forge (`ucsc_libs`); `toga2.py spliceai` run without `-nc` | conda's bigWigToWig 482 lacks `-bed`, so TOGA2 silently ran without SpliceAI; `-nc` without exec script runs `nextflow None` (TOGA2 2.0.12 bugs, `docs/notes.md`) |
 | 2026-12-09 | 06 | Full data: TOGA2 runs stop if TOGA2 cannot read the SpliceAI tracks (`06_check_spliceai_tracks.py --stop-if-unreadable`); every run reports how many splice sites have SpliceAI support | silent failure seen above |
@@ -157,6 +167,8 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
   needed them), FCS-GX on data (server only).
 - pre-commit (2026-12-11): run by the owner; remaining ruff findings fixed by the agent, `ruff check` and
   `ruff format --check` pass; reformatted scripts give identical outputs (QC table, proteomes S1/S3, step 10).
+- TOGA2 UTR patch (2026-12-21, Mac VM): all checks of notebook 11 pass on the mock data. Not verified: full data;
+  patched image not built.
 
 ## Open questions
 

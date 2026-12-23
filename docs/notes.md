@@ -11,6 +11,32 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-23 — step 05: gap filling faster
+- Full run, alligator (Nextflow log and trace, 2026-12-22): alignment and chain building done; gap filling
+  (`REPEAT_FILLER`) = 1,000 tasks of 179-190 min each, peak memory 1.13 GB, 1 CPU (330 tasks measured). With 2 GB per
+  task only 110 ran at once (memory-bound), and in a 12 h attempt only 3 of 4 waves finished: 330 tasks per attempt.
+- Changed (owner): `REPEAT_FILLER` 2000 -> 1600 MB (128 at once, CPU-bound) and `chains.runtime_h_full` 12 -> 13.5 h
+  (4 waves per attempt; 2 x 256 CPUs x 810 min = 414,720 <= 432,000). 512 tasks per attempt: alligator 2 more
+  attempts instead of 3. Compute only, same chains.
+- Checked in the VM: mock chains run twice, the second time with only the `REPEAT_FILLER` memory changed: all tasks
+  cached, same session, final chains identical (md5) to the step 05 mock run; full dry run gives runtime 810 min.
+- Applied on the server in two parts to keep the queue position: memory edited in the two waiting jobs' Nextflow
+  settings files (read when the job starts); the attempt length after a Snakemake restart at an attempt boundary.
+
+## 2026-12-21 — step 11: patch for the missing UTRs of split genes
+- Bug (TOGA2 2.0.12, same file in `develop`): `utr_projector.rs` reads the chain number from the projection name; for
+  pieces of a gene split across scaffolds (`transcript#gene#9,10$1`) this fails and they get no UTR
+  (mock: S1 0 of 21, S2 0 of 19 pieces).
+- Patch `workflows/containers/toga2_utr_fragments.patch`: the chain of a piece is found through its exons in
+  `exon_meta`; 5'UTR only on the piece with the first exon, 3'UTR only on the piece with the last one. Not by the piece
+  number: TOGA2 numbers only the pieces it writes, so `$2` is not always the second chain.
+- Second bug in the same file, also fixed: the fallback for UTRs that do not align checked the wrong terminal exon on
+  the minus strand. Can also change unsplit genes with one terminal exon missing (none in the mock).
+- Mock result (notebook 11): 18 of 21 (S1) and 17 of 19 (S2) pieces now with UTR; the other 5 are middle pieces or have
+  no UTR in the reference. Genes on one scaffold, coding parts, proteins, classes and orthology unchanged. Five
+  special cases made from changed inputs also pass.
+- `.pre-commit-config.yaml`: trailing-whitespace skips `*.patch` (the hook had changed the patch).
+
 ## 2026-12-16 — step 05: chain tasks did not fill the node
 - Full run, C. siamensis, attempt of 2026-12-14 (Nextflow trace): in 12 h 15 LASTZ tasks finished and 199 were
   killed at the 30 min limit; exactly 9 ran at a time (pipeline: 24 GB per task in 216 GB). The retries (48 GB, 1 h)

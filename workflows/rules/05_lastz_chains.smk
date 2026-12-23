@@ -113,7 +113,7 @@ rule make_lastz_chains:
     retries: config["chains"][f"retries_{DATASET}"]
     resources:
         mem_mb=CHAINS_MEM_GB * 1000,
-        runtime=config["chains"][f"runtime_h_{DATASET}"] * 60,
+        runtime=int(config["chains"][f"runtime_h_{DATASET}"] * 60),  # whole minutes for SLURM
         slurm_partition=config["chains"][f"partition_{DATASET}"],
     shell:
         # cd into the run folder: Nextflow writes .nextflow.log and its cache there; -resume reuses finished jobs

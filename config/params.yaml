@@ -77,11 +77,12 @@ chains:
   threads_full: 128               # [project] CPUs of the full-data job (one node)
   mem_gb_full: 220                # [project] memory of the full-data job, GB (as toga2.mem_gb_full)
   runtime_h_mock: 4               # [project] time limit of the mock job, hours
-  runtime_h_full: 12              # [project] time limit of one full-data attempt, hours. Short on purpose: the
-                                  #   project's limit on CPUs x requested minutes of running jobs fits both
-                                  #   references at once only at <= ~14 h each (2026-12-12: 7-day jobs never started)
+  runtime_h_full: 13.5            # [project] time limit of one full-data attempt, hours. Short on purpose: the
+                                  #   project's limit on CPUs x requested minutes of running jobs (432,000) fits both
+                                  #   references at once only at <= ~14 h each (2026-12-12: 7-day jobs never started);
+                                  #   13.5 h, not 12: four waves of gap filling (~3.1 h each) fit into one attempt
   retries_mock: 0                 # [project] new attempts after a failed or timed-out job
-  retries_full: 20                #   each attempt continues with the finished tasks (-resume); 20 x 12 h = 10 days
+  retries_full: 20                #   each attempt continues with the finished tasks (-resume); 20 x 13.5 h = 11 days
   # Upper limits per pipeline task (Nextflow resourceLimits): larger requests, also retries with more memory, are
   # lowered to these, so that every task fits into the job above. The pipeline asks 24-80 GB per task; mock tasks
   # are tiny, so the mock limit lets several run at once. [project]
@@ -93,7 +94,7 @@ chains:
   # found free memory (full run 2026-12-14: 15 tasks done, 199 killed in 12 h). Time is only a kill limit. [custom]
   task_resources:
     - {with_name: '.*:LASTZ', memory_mb: 1600, time_h: 10}           # measured peak 1.2 GB; longest ~2.5 h (estimate)
-    - {with_name: '.*:REPEAT_FILLER', memory_mb: 2000, time_h: 6}    # mock peak 17 MB; full not measured
+    - {with_name: '.*:REPEAT_FILLER', memory_mb: 1600, time_h: 6}    # full: peak 1.13 GB, 1 CPU, ~185 min (330 tasks)
     - {with_name: '.*:CHAINTOOLS_SCORE', memory_mb: 8000}            # pipeline: 50 GB (4 at once); 1,000 tasks
     - {with_label: process_medium, time_h: 10}                       # chaining steps; pipeline: 2 h
   # Alignment and chaining parameters: all [default] (v3.1.7 params.json, written out because the pipeline has no
