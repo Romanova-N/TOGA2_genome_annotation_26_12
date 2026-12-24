@@ -11,6 +11,7 @@
 #   no_qc                without steps 01 and 08 (assembly statistics; BUSCO, OMArk, QC table)
 #   no_ncbi_naming       without step 10 (final files with the query's NCBI sequence names)
 #   no_spliceai_check    without the two SpliceAI checks of step 06
+#   only_s1              only setting S1 (C. siamensis): no alligator run, no S2/S3, no step 08 QC table
 #   with_fcs             adds step 02, FCS-GX contamination screen (report only; server with 512 GiB RAM)
 #   with_repeat_masking  adds step 03, RepeatModeler + RepeatMasker; steps 04-10 then use the new masking
 #   several modes joined by commas, e.g. no_qc,no_ncbi_naming or with_fcs,with_repeat_masking
@@ -18,6 +19,7 @@
 #   (step01 alone = the masking check to decide on with_repeat_masking)
 # e.g. bash scripts/run_workflow.sh mock
 #      bash scripts/run_workflow.sh full no_qc -n        (-n = dry run: only list the jobs)
+#      bash scripts/run_workflow.sh full no_qc,only_s1
 # Runs on Linux with Apptainer: on the Mac inside the Lima VM ('limactl shell apptainer'), on the server after
 # 'module load apptainer'. Tools run in containers (fetch them once: scripts/fetch_containers.sh).
 # Profile: workflows/profiles/slurm where SLURM is installed (sbatch found), otherwise workflows/profiles/local;
@@ -28,7 +30,7 @@
 set -euo pipefail
 
 if [[ $# -lt 1 || $1 == -h || $1 == --help ]]; then
-    sed -n '2,26p' "$0"
+    sed -n '2,28p' "$0"
     exit 1
 fi
 dataset=$1
@@ -48,9 +50,9 @@ fi
 # same list as MODES in workflows/Snakefile (checked here too: Snakemake's own message is hidden in the dry run)
 for part in ${mode//,/ }; do
     case $part in
-        all | no_qc | no_ncbi_naming | no_spliceai_check | with_fcs | with_repeat_masking) ;;
+        all | no_qc | no_ncbi_naming | no_spliceai_check | only_s1 | with_fcs | with_repeat_masking) ;;
         *)
-            echo "Unknown mode '$part': use all, no_qc, no_ncbi_naming, no_spliceai_check, with_fcs," \
+            echo "Unknown mode '$part': use all, no_qc, no_ncbi_naming, no_spliceai_check, only_s1, with_fcs," \
                 "with_repeat_masking (several joined by commas), or a single step such as step06." >&2
             exit 1
             ;;
@@ -103,7 +105,7 @@ describe() {
         repeatmodeler) echo "RepeatModeler: 32 CPUs, 64-128 GB, 2-5 days" ;;
         repeatmasker) echo "RepeatMasker: 32 CPUs, 16-32 GB, 0.5-1 day" ;;
         toga2_spliceai) echo "SpliceAI (TOGA2): one whole-node SLURM job (500 chunks x 4 GB inside), up to 24 h" ;;
-        make_lastz_chains) echo "LASTZ chains: one whole-node SLURM job per reference, 12 h attempts resubmitted until done, 1-4 days" ;;
+        make_lastz_chains) echo "LASTZ chains: one whole-node SLURM job per reference, 13.5 h attempts resubmitted until done, 1-4 days" ;;
         toga2_run) echo "TOGA2 run: one whole-node SLURM job per reference, up to 24 h" ;;
         *) echo "$1" ;;
     esac

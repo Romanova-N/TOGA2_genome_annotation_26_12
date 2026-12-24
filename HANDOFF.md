@@ -48,8 +48,15 @@ the long ones were killed at 30 min without ever being retried (`docs/notes.md` 
 SpliceAI memory per job 12 -> 4 GB (2026-12-16), so SpliceAI and everything after it rerun (owner: rerun all).
 Restarted after the migration: SpliceAI done, chains running, with the unpatched TOGA2 image. 2026-12-23: alligator
 in gap filling (330 of 1,000 tasks), both chain jobs waiting in the queue; gap filling sped up (decision table).
-Next (owner, 2026-12-21):
-1. Let the full run (`full no_qc`) finish; nothing is pulled on the server before that.
+2026-12-24: C. siamensis chains stuck at the last step, chain cleaning (chainc): out of memory in the 220 GB job
+(input 19 GB compressed; `docs/notes.md` 2026-12-24); alligator at ~714 of 1,000 gap-filling tasks after today.
+Owner's test of chainc alone on a 2 TB node submitted (pending). Chain cleaning switched off (owner, decision
+table); new mode `only_s1` (tested in the VM).
+Next (owner, 2026-12-24): stop Snakemake, commit + push + pull, restart with
+`bash scripts/run_workflow.sh full no_qc,only_s1`. The alligator (S2, S3) continues later without `only_s1`,
+also without chain cleaning (same chain settings for both references).
+Then (owner, 2026-12-21):
+1. Let the full run finish with the unpatched TOGA2 image; the UTR patch is not pulled before that.
 2. Analyse the UTRs of the unpatched S1 and S2 runs, above all of genes split across scaffolds.
 3. Add `toga2_utr_fragments.patch` to `workflows/containers/toga2.def`, rebuild the image, pull, and rerun step 06
    (TOGA2 runs only; chains and SpliceAI tracks are reused), 07 and 10. Keep a copy of the unpatched step 06, 07 and 10
@@ -142,7 +149,9 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-12 | 05 | make_lastz_chains = one job per reference with Nextflow's local executor (server: one SLURM job, whole node, `long`, 7 days; mock: local budget in `shared`); `chains.executor`/`cluster_queue` removed (owner) | its SLURM mode queued ~1,000 jobs per reference (job arrays of 500) and hit the server's per-user job limit (mock); also ran the Nextflow head on the login node. Same pipeline parameters, so same chains |
 | 2026-12-13 | 05 | Full-data chains: 12 h attempts in the whole-node partition, up to 20, each continuing with the finished tasks (owner) | the project's limit on CPUs x requested minutes of running jobs (432,000) never started the 7-day jobs; 2 x 256 x 720 fits both references at once |
 | 2026-12-16 | 05 | Chain task requests replaced (compute only): LASTZ 1.6 GB x attempt / 10 h, gap filling 2 GB x attempt / 6 h, chain scoring 8 GB x attempt, chaining steps 10 h (`chains.task_resources`; owner) | full run 2026-12-14: 9 tasks at once, 199 of 214 LASTZ tasks killed at 30 min, retries never started; measured LASTZ peak 1.2 GB; 8,020 tasks for C. siamensis |
-| 2026-12-23 | 05 | Gap filling 1.6 GB per task (was 2 GB) and 13.5 h attempts (was 12 h) (owner) | full alligator: 1.13 GB peak, 1 CPU, ~185 min per task; 330 -> 512 tasks per attempt; resume checked on the mock (`docs/notes.md` 2026-12-23) |
+| 2026-12-23 | 05 | Gap filling 1.6 GB per task (was 2 GB) and 13.5 h attempts (was 12 h) (owner) | full, both references: peak 1.1 GB (trace rounds to 0.1 GB), 1 CPU, ~185 min per task; 330 -> 512 tasks per attempt; resume checked on the mock (`docs/notes.md` 2026-12-23) |
+| 2026-12-24 | 05 | Chain cleaning (chainc) off, `skip_clean_chain: true`; gap-filled chains filtered at score 1000 by step 05 instead (owner) | chainc killed 10x (out of memory) in a 220 GB job, input 19 GB compressed; the 2 TB test had not started; a [custom] deviation (`docs/notes.md` 2026-12-24). Owner's 2 TB test result still useful for a report to the developers (issue #124) |
+| 2026-12-24 | 05–06 | Mode `only_s1`: S1 alone first, the alligator later (owner) | the two references share the project's CPU-minute limit; S1 gets TOGA2 sooner |
 | 2026-12-21 | 06 | TOGA2 UTR patch goes into the image only after the full unpatched run is finished and its UTRs are analysed; then TOGA2 is rerun (owner) | shows the size of the problem on the full data and gives a before/after comparison; mock: notebook 11 |
 | 2026-12-09 | 10 | New step 10: final files of every setting with the query's NCBI sequence names (owner asked) | step 04 renames '.' -> '_' for TOGA2 |
 | 2026-12-09 | 06 | TOGA2 image keeps TOGA2's own bigWigToWig (UCSC v489, sha256-checked) with Ubuntu libs + OpenSSL 1.1.1w/libiconv from conda-forge (`ucsc_libs`); `toga2.py spliceai` run without `-nc` | conda's bigWigToWig 482 lacks `-bed`, so TOGA2 silently ran without SpliceAI; `-nc` without exec script runs `nextflow None` (TOGA2 2.0.12 bugs, `docs/notes.md`) |

@@ -29,6 +29,24 @@ def chain_label(genome_id):
     return genome_id.replace(".", "_")
 
 
+# Chain cleaning (chainc) can be switched off: chains.pipeline_parameters.skip_clean_chain. The pipeline then stops
+# after gap filling, without its last step (drop chains below min_chain_score) and without a 07_final file, so this
+# rule runs that filter itself on the gap-filled chains, with the pipeline's own command (chaintools filter).
+SKIP_CLEAN_CHAIN = config["chains"]["pipeline_parameters"]["skip_clean_chain"]
+
+
+def finish_chains(reference):
+    """Shell command that writes the step 05 output (appended after it): copy the pipeline's final chains or,
+    without chain cleaning, filter the gap-filled chains by score."""
+    results = os.path.abspath(f"{OUT}/05_{reference}_chains/results")
+    names = f"{chain_label(reference)}.{chain_label(QUERY)}"
+    if not SKIP_CLEAN_CHAIN:
+        return f"cp {results}/07_final/{names}.allfilled.chain.gz"
+    min_score = config["chains"]["pipeline_parameters"]["min_chain_score"]
+    return (f"{container('make_lastz_chains')} chaintools filter --chain {results}/05_filled_chains/"
+            f"{names}.filled.all.chain.gz --threads {CHAINS_THREADS} --min-score {min_score} --gzip --out-chain")
+
+
 rule step05:
     input:
         [f"{OUT}/05_{g}_vs_{QUERY}.chain.gz" for g in REFERENCES],
@@ -44,6 +62,9 @@ rule make_lastz_chains_settings:
         nextflow_config=f"{OUT}/05_{{reference}}_chains/05_nextflow.config",
     wildcard_constraints:
         reference="|".join(REFERENCES),
+    params:
+        # a param, so that changed pipeline parameters (e.g. skip_clean_chain) rewrite the files and rerun the chains
+        pipeline_parameters=config["chains"]["pipeline_parameters"],
     run:
         import json
 
@@ -99,10 +120,7 @@ rule make_lastz_chains:
         reference="|".join(REFERENCES),
     params:
         folder=lambda wildcards: os.path.abspath(f"{OUT}/05_{wildcards.reference}_chains"),
-        final=lambda wildcards: os.path.abspath(
-            f"{OUT}/05_{wildcards.reference}_chains/results/07_final/"
-            f"{chain_label(wildcards.reference)}.{chain_label(QUERY)}.allfilled.chain.gz"
-        ),
+        finish=lambda wildcards: finish_chains(wildcards.reference),
         pipeline=MAKE_LASTZ_CHAINS_DIR,
         image=container_image("make_lastz_chains"),
         nextflow_home=TOOLS_DIR / "nextflow_home",
@@ -126,4 +144,4 @@ rule make_lastz_chains:
         " NXF_OPTS='-Xms1g -Xmx4g' nextflow run {params.pipeline}/main.nf"
         " -params-file $(basename {input.params}) -c $(basename {input.nextflow_config})"
         " -profile apptainer,local -w work -resume) > {log} 2>&1"
-        " && cp {params.final} {output}"
+        " && {params.finish} {output} >> {log} 2>&1"

@@ -37,6 +37,9 @@ LOGS = f"logs/{DATASET}"
 #                       checked by the user beforehand, e.g. NCBI's FCS report of the assembly)
 #   no_qc               without the quality checks: step 01 (assembly statistics) and step 08 (BUSCO, OMArk, QC table)
 #   no_ncbi_naming      without step 10 (final files with the query's NCBI sequence names)
+#   only_s1             only setting S1 (C. siamensis): steps 04-06 and 10 for S1 alone, without the alligator run
+#                       (S2), S3 and the QC table of step 08 (it needs all three); a later run without it continues
+#                       the alligator where it stopped
 #   no_spliceai_check   without step 06's two SpliceAI checks (before TOGA2: can TOGA2 read the tracks; after: how
 #                       many splice sites have SpliceAI support)
 #   with_fcs            adds step 02: FCS-GX contamination screen of the query (report only; nothing is removed;
@@ -44,13 +47,14 @@ LOGS = f"logs/{DATASET}"
 #   with_repeat_masking adds step 03: RepeatModeler + RepeatMasker for the genomes in repeat_masking.genomes
 #                       (config/params.yaml); steps 04-10 then use the newly soft-masked FASTA of those genomes.
 #                       Decide beforehand with the masking check of step 01 (target step01).
-MODES = ["all", "no_qc", "no_ncbi_naming", "no_spliceai_check", "with_fcs", "with_repeat_masking"]
+MODES = ["all", "no_qc", "no_ncbi_naming", "no_spliceai_check", "only_s1", "with_fcs", "with_repeat_masking"]
 MODE = [mode for mode in str(config.get("mode", "all")).split(",") if mode]
 if not MODE or any(mode not in MODES for mode in MODE):
     raise ValueError(f"mode must be one of {', '.join(MODES)} (several joined by commas), not {config['mode']}")
 SKIP_QC = "no_qc" in MODE
 SKIP_NCBI_NAMING = "no_ncbi_naming" in MODE
 SKIP_SPLICEAI_CHECK = "no_spliceai_check" in MODE
+ONLY_S1 = "only_s1" in MODE
 WITH_FCS = "with_fcs" in MODE
 WITH_REPEAT_MASKING = "with_repeat_masking" in MODE
 # The check before TOGA2 is an input of the TOGA2 runs, so it is not removed (Snakemake would then rerun TOGA2 when
@@ -200,16 +204,21 @@ def heavy_guard(rule_name):
 # step 03 (mode with_repeat_masking) as input of step 04.
 
 
+# Mode only_s1: the references and settings this run builds (C. siamensis = REFERENCES[0] = S1)
+RUN_REFERENCES = REFERENCES[:1] if ONLY_S1 else REFERENCES
+RUN_SETTINGS = ["S1"] if ONLY_S1 else SETTINGS
+
+
 rule all:
     input:
         [] if SKIP_QC else f"{TABLES}/01_assembly_stats.tsv",
         f"{TABLES}/02_fcs_gx_hits.tsv" if WITH_FCS else [],
         f"{TABLES}/03_repeat_masking_summary.tsv" if WITH_REPEAT_MASKING else [],
-        [f"{OUT}/06_{g}_toga2/query_annotation.bed" for g in REFERENCES],
-        [] if SKIP_SPLICEAI_CHECK else [f"{TABLES}/06_{g}_spliceai_support.tsv" for g in REFERENCES],
-        f"{setting_folder('S3')}/query_annotation.bed",
-        [] if SKIP_QC else f"{TABLES}/08_annotation_qc.tsv",
-        [] if SKIP_NCBI_NAMING else [f"data/processed/{DATASET}/10_{s}_ncbi_names" for s in SETTINGS],
+        [f"{OUT}/06_{g}_toga2/query_annotation.bed" for g in RUN_REFERENCES],
+        [] if SKIP_SPLICEAI_CHECK else [f"{TABLES}/06_{g}_spliceai_support.tsv" for g in RUN_REFERENCES],
+        [] if ONLY_S1 else f"{setting_folder('S3')}/query_annotation.bed",
+        [] if SKIP_QC or ONLY_S1 else f"{TABLES}/08_annotation_qc.tsv",
+        [] if SKIP_NCBI_NAMING else [f"data/processed/{DATASET}/10_{s}_ncbi_names" for s in RUN_SETTINGS],
 
 
 include: "rules/01_assembly_stats.smk"

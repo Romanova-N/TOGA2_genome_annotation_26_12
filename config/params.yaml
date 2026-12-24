@@ -94,7 +94,7 @@ chains:
   # found free memory (full run 2026-12-14: 15 tasks done, 199 killed in 12 h). Time is only a kill limit. [custom]
   task_resources:
     - {with_name: '.*:LASTZ', memory_mb: 1600, time_h: 10}           # measured peak 1.2 GB; longest ~2.5 h (estimate)
-    - {with_name: '.*:REPEAT_FILLER', memory_mb: 1600, time_h: 6}    # full: peak 1.13 GB, 1 CPU, ~185 min (330 tasks)
+    - {with_name: '.*:REPEAT_FILLER', memory_mb: 1600, time_h: 6}    # full: peak 1.1 GB, 1 CPU, ~185 min (both refs)
     - {with_name: '.*:CHAINTOOLS_SCORE', memory_mb: 8000}            # pipeline: 50 GB (4 at once); 1,000 tasks
     - {with_label: process_medium, time_h: 10}                       # chaining steps; pipeline: 2 h
   # Alignment and chaining parameters: all [default] (v3.1.7 params.json, written out because the pipeline has no
@@ -122,7 +122,10 @@ chains:
     fill_gap_min_size_q: 30       # smallest query gap to fill, bp
     fill_lastz_k: 2000            # LASTZ in gaps: HSP score threshold
     fill_lastz_l: 3000            # LASTZ in gaps: gapped score threshold
-    skip_clean_chain: false       # chain cleaning: on
+    skip_clean_chain: true        # chain cleaning (chainc) off [custom] (owner 2026-12-24); false = on [default].
+                                  #   Step 05 then applies the pipeline's final min_chain_score filter itself.
+                                  #   Full data: chainc ran out of memory in a 220 GB job (input 19 GB compressed).
+                                  #   To turn it on: a 2 TB node, partition_full: memory, mem_gb_full: 1700 (untested)
 
 
 # ==== Step 06: SpliceAI splice-site predictions for the query (toga2.py spliceai) =================================

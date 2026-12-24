@@ -11,10 +11,40 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-24 — step 05: chain cleaning out of memory; mode only_s1
+- Full, C. siamensis: LASTZ, gap filling (1,000 tasks, 1.6 GB each: all 121 of the last wave ran at once) and
+  scoring finished. Chain cleaning (CHAINC, chainc, one task on the whole chain file) was killed 10 times with
+  exit 137 ("Killed") after 14-17 min each, alone in a 220 GB job (Nextflow could give it 216 GB): out of memory.
+  Not the 3 h time limit.
+- Its input is very large: gap-filled chains 19 GB compressed (estimate ~45 GB uncompressed; mock compression 2.4x).
+  Chains before gap filling (after chain_antirepeat): C. siamensis 39 GB, alligator 37 GB uncompressed, so gap
+  filling is not the cause (mock: +0.4%, 6,494 chains before and after). chainc's own benchmark: 0.72 GB of chains
+  (3 M chains, human vs bat) -> 11 GB peak. The mock cannot show this: its query has only the 42 matched scaffolds.
+  make_lastz_chains issue #124 (fragmented query) reports chain cleaning failing even at 700 GB.
+- Test submitted by the owner: chainc alone on a 2 TB node (partition memory, 1700 GB; the nodes report
+  1,812,960 MB, so 1790G was refused). Result: pending.
+- chainCleaner (Suarez et al. 2017, doi:10.1093/bioinformatics/btx024) improves alignments of orthologous genes,
+  e.g. exons hidden by alignments to pseudogenes; skipping it is a [custom] deviation. Mock: cleaning removed
+  3 local alignments (~430 bp) and split 3 of 6,494 chains (not representative of the full data).
+- Prepared for the restart (owner): `skip_clean_chain: true` now works in our workflow. The pipeline then writes no
+  07_final file and skips its min-score filter, so step 05 runs the same `chaintools filter --min-score 1000` on the
+  gap-filled chains. Cleaning kept: only partition_full/mem_gb_full change (memory, 1700). New mode `only_s1`
+  (steps 04-06 and 10 for S1 only; no alligator, S2, S3, step 08 table): the alligator keeps its finished tasks
+  and continues later; it shares no node with S1, but the project's CPU-minute limit and fair share.
+- Checked in the VM (tools/tests/skip_clean_2026-12-24): dry runs mock/full with and without only_s1 (full
+  only_s1: 13 jobs, one chain job, 220 GB, 810 min, main); pipeline with skip_clean_chain=true on the mock copy:
+  all tasks cached, no CHAINC, exit 0; the filter command on the mock gap-filled chains: 6,494 of 6,494 chains kept,
+  same chain headers; a changed skip_clean_chain reruns the settings rule (params trigger); pre-commit passed.
+  Not checked: a full Snakemake run of the skip path on the mock (would overwrite the mock outputs).
+- Decision (owner, evening): chain cleaning off (`skip_clean_chain: true`) for both references, since the 2 TB test
+  had not started when the alligator's attempt ended; restart with `full no_qc,only_s1`. methods.md updated.
+
 ## 2026-12-23 — step 05: gap filling faster
 - Full run, alligator (Nextflow log and trace, 2026-12-22): alignment and chain building done; gap filling
-  (`REPEAT_FILLER`) = 1,000 tasks of 179-190 min each, peak memory 1.13 GB, 1 CPU (330 tasks measured). With 2 GB per
-  task only 110 ran at once (memory-bound), and in a 12 h attempt only 3 of 4 waves finished: 330 tasks per attempt.
+  (`REPEAT_FILLER`) = 1,000 tasks of 179-190 min each, peak memory "1.1 GB" in the trace (rounded: 1.05-1.15 GB), 1 CPU
+  (330 alligator and 879 C. siamensis tasks). With 2 GB per task only 110 ran at once (memory-bound), and in a 12 h
+  attempt only 3 of 4 waves finished: 330 tasks per attempt.
+- C. siamensis (2026-12-23): 879 of 1,000 gap-filling tasks done, scoring started; both chain jobs waiting in the queue.
 - Changed (owner): `REPEAT_FILLER` 2000 -> 1600 MB (128 at once, CPU-bound) and `chains.runtime_h_full` 12 -> 13.5 h
   (4 waves per attempt; 2 x 256 CPUs x 810 min = 414,720 <= 432,000). 512 tasks per attempt: alligator 2 more
   attempts instead of 3. Compute only, same chains.

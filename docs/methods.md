@@ -136,7 +136,7 @@ except the isoform length threshold:
 Alignment chains between each reference (target) and the query were computed with make_lastz_chains v3.1.7
 (Hiller lab; Nextflow pipeline, Di Tommaso et al. 2017). The pipeline runs LASTZ 1.04.52 alignment, chaining with
 the UCSC kent tools (Kent et al. 2003), gap filling with a more sensitive LASTZ search, and chain cleaning. All
-values are the pipeline's defaults [default]. They are passed explicitly because v3.1.7 keeps them only in an
+values are the pipeline's defaults [default], except that chain cleaning was switched off (see below). They are passed explicitly because v3.1.7 keeps them only in an
 example parameter file:
 
 | Group | Parameters |
@@ -145,13 +145,18 @@ example parameter file:
 | LASTZ | K = 2400, L = 3000, H = 2000, Y = 9400, default scoring matrix |
 | Chaining | `chain_linear_gap loose`; minimum chain score 1000 |
 | Chain filling | on; LASTZ K = 2000, L = 3000; filled chains inserted at score ≥ 5000; gaps 30–20,000 bp in both genomes |
-| Chain cleaning | on, with the pipeline's default cleaning parameters |
+| Chain cleaning | off [custom] (pipeline default: on) |
 
-The final `*.allfilled.chain.gz` was used as TOGA2 input.
+**Chain cleaning off [custom].** chainCleaner (Suarez et al. 2017; the pipeline's `chainc`) removes alignments that
+break chains, e.g. to paralogs or pseudogenes. On these data it ran out of memory in a 220 GB job (input: gap-filled
+chains, 19 GB compressed), so it was skipped (`skip_clean_chain`). The gap-filled chains were then filtered at a
+minimum chain score of 1000 with the pipeline's own final command (`chaintools filter`, also in the make_lastz_chains
+image), which it skips together with cleaning. The filtered chains were used as TOGA2 input.
 
 Compute settings only [custom]: the pipeline ran with Nextflow's local executor inside one job per reference, and
 the memory and time requested per task were changed so that the tasks fill the node: LASTZ 1.6 GB and 10 h
-(pipeline: 24 GB, 30 min; measured peak 1.2 GB), gap filling 2 GB and 6 h (24 GB, 30 min), chain scoring 8 GB
+(pipeline: 24 GB, 30 min; measured peak 1.2 GB), gap filling 1.6 GB and 6 h (24 GB, 30 min; measured peak
+1.1 GB), chain scoring 8 GB
 (50 GB), and 10 h for the chaining steps (2 h). Memory doubled on each retry as in the pipeline. These settings do
 not change the alignments.
 
@@ -337,7 +342,8 @@ of the choice of reference, not the effect of distance alone.
 | 04 | all | Sequence names | '.' → '_' (reverted in step 10) | — | tool compatibility; no effect on content |
 | 04 | prepare-input | `--relative_length_threshold` | 0.5 | 0.8 | keep more alternative isoforms, still exclude short fragments |
 | 06 | TOGA2 run | non-canonical U12 acceptor profile | equiprobable | prepare-input's computed profile | follows the TOGA2 developers' practice since v2.0.8 |
-| 05 | make_lastz_chains | memory / time per task | LASTZ 1.6 GB, 10 h; gap filling 2 GB, 6 h; chain scoring 8 GB; chaining steps 10 h | 24 GB, 30 min; 24 GB, 30 min; 50 GB; 2 h | compute only (measured LASTZ peak 1.2 GB; long tasks were killed at 30 min) |
+| 05 | make_lastz_chains | chain cleaning (`skip_clean_chain`) | off; chains then filtered at score ≥ 1000 | on | chainCleaner ran out of memory (220 GB job; 19 GB compressed input) |
+| 05 | make_lastz_chains | memory / time per task | LASTZ 1.6 GB, 10 h; gap filling 1.6 GB, 6 h; chain scoring 8 GB; chaining steps 10 h | 24 GB, 30 min; 24 GB, 30 min; 50 GB; 2 h | compute only (measured LASTZ peak 1.2 GB; long tasks were killed at 30 min) |
 | 06 | TOGA2 spliceai | memory per job | 4 GB | 24 GB | compute only (measured ~3.4 GB per job; sets how many jobs run at once) |
 | 06 | TOGA2 image | CESAR2 profile-path buffer | 1,024 bytes | 256 bytes | bug fix; algorithm unchanged |
 | 07 | integrate | input BED | with UTRs | either allowed | S3 keeps UTRs like S1 and S2 |
@@ -373,6 +379,8 @@ All other parameters of TOGA2, make_lastz_chains, SpliceAI, BUSCO and OMArk were
   43:124–133. doi:10.1038/s41587-024-02147-w
 - Rossier V, et al. (2021) OMAmer: tree-driven and alignment-free protein assignment to subfamilies outperforms
   closest sequence approaches. *Bioinformatics* 37:2866–2873. doi:10.1093/bioinformatics/btab219
+- Suarez HG, Langer BE, Ladde P, Hiller M (2017) chainCleaner improves genome alignment specificity and
+  sensitivity. *Bioinformatics* 33:1596–1603. doi:10.1093/bioinformatics/btx024
 - Sharma V, Schwede P, Hiller M (2017) CESAR 2.0 substantially improves speed and accuracy of comparative gene
   annotation. *Bioinformatics* 33:3985–3987. doi:10.1093/bioinformatics/btx527
 - Tegenfeldt F, et al. (2025) OrthoDB and BUSCO update: annotation of orthologs with wider sampling of genomes.
