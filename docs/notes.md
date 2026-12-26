@@ -11,6 +11,13 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-26 (late night, 2) — step 11: first server job out of memory
+- Step 11 job for S1 (4 CPUs / 64 GB) killed by SLURM after 2.7 min (OUT_OF_MEMORY, oom_kill) in the first UTR step
+  (original program); nothing applied. The UTR program reads the 19 GB (compressed) chain file; mock: 54 MB peak for
+  0.5 MB of chains. Rerun with 250 GB, the memory of the TOGA2 job in which TOGA2 ran this step.
+- The error message hid the cause (no error output from a killed process): it now gives the exit code and the end of
+  both outputs (checked in the VM).
+
 ## 2026-12-26 (late night) — steps 08, 11: UTR patch for the finished S1; QC of S1 alone
 - Plan changed (owner): UTR patch for S1 now, then QC of S1 alone; S2/S3 later, after the owner tidies the code on
   the server and tests it with the mock and S2 (patched image and TOGA2's `-k` then).

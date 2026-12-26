@@ -30,7 +30,11 @@ def in_toga2_image(image: Path, command: list) -> str:
     full += ["apptainer", "exec", "--cleanenv", "--env", "PYTHONNOUSERSITE=1", "--bind", PROJECT_DIR, image]
     result = subprocess.run([str(part) for part in full + command], capture_output=True, text=True, check=False)
     if result.returncode != 0:
-        raise RuntimeError(f"{Path(str(command[0])).name} failed:\n{result.stderr[-2000:]}")
+        # a negative code is the signal that stopped it, e.g. -9 when SLURM kills it for using too much memory
+        raise RuntimeError(
+            f"{Path(str(command[0])).name} failed with exit code {result.returncode}\n"
+            f"error output (end):\n{result.stderr[-2000:]}\nstandard output (end):\n{result.stdout[-2000:]}"
+        )
     return result.stderr
 
 

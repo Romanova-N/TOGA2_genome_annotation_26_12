@@ -153,7 +153,7 @@ passes, and moves step 10's folder of the setting aside. The UCSC BigBed files k
    `data/interim/mock/11_utr_fix/utr_projector_patched` (check its sha256 against the Mac copy).
 2. A small SLURM job (partition `server.partition_node`, account from `refs.env`), with `croc_toga2` active:
    ```bash
-   sbatch -A <account> -p <partition> -c 4 --mem 64G -t 6:00:00 -J utr_patch \
+   sbatch -A <account> -p <partition> -c 4 --mem 250G -t 6:00:00 -J utr_patch \
        --wrap "python scripts/11_patch_utrs.py --dataset full --setting S1 --reference csia_Csi_T2T_1.0"
    ```
 3. Report: `logs/full/11_patch_utrs_S1_*_report.md` (status OK = applied); tables
