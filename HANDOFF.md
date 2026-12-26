@@ -82,7 +82,10 @@ Next (owner): commit; on the server `git pull`, copy `data/interim/mock/11_utr_f
 Mac, run step 11 for S1 (`docs/server_run_guide.md`, "Step 11"), then `full only_s1` (step 10 rebuilt + QC; its job
 list must not contain `toga2_run`). No mock run on the new server (owner, 2026-12-26). Step 11 rerun with 250 GB (64 GB: out of memory) was not applied:
 the patched program also changed ordinary minus-strand projections (patch item 2); step 11 now changes only the pieces
-of split genes (owner, 2026-12-27; `docs/notes.md`), to be rerun. BUSCO memory on the full data raised (decision table).
+of split genes (owner, 2026-12-27; `docs/notes.md`); rerun and applied (all checks OK). BUSCO memory on the full
+data raised (decision table). TOGA2 problems found so far: `docs/toga2_issues.md` (not reported yet).
+S1 QC (`full only_s1`): its dry run listed `toga2_run` again (the TOGA2 command differs from the resume run's, a
+Snakemake code-change trigger); run it with `--rerun-triggers mtime` (file dates only) after a dry run.
 After S1 (plan approved by the owner, 2026-12-26): one file for all SLURM settings (with retries at more memory for
 small jobs); UTR patch and summary-bug fix built into the TOGA2 image (+ `-k` as a setting); a removal list of code
 no longer used, for the owner to approve (the move from the previous server stays recorded in `docs/notes.md`);
@@ -184,7 +187,7 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-26 | 05–06 | New server settings: partitions `cpu` / `fat`, one node job 256 CPUs / 700 GB, chain attempts 72 h (up to 4), CESAR alignment memory per class 340/115/112/50/45 GB (agent proposal, owner to confirm) | nodes 256 CPUs / ~755 GiB, 3-day limit, no CPU-minute limit on the account; classes run at once, 662 GB together |
 | 2026-12-26 | 06 | Mode `resume_toga2_alignment`: TOGA2 job of 40 CPUs / 250 GB / 24 h with matching Nextflow settings (`06_toga2_nextflow_config/resume/`); normal runs keep 256 / 700 GB (owner) | new server account: 60,000 CPU-minutes of running jobs (256 x 24 h never starts); each alignment batch runs on 1 CPU, only the 40 failed ones rerun; results unchanged |
 | 2026-12-26 | 08/11 | S1: UTR patch applied to the finished run's BED with UTRs and GTF by rerunning TOGA2's UTR step (patched) and GTF conversion (`scripts/11_patch_utrs.py`); UCSC BigBed files stay unpatched; then QC of S1 alone (mode `only_s1` now includes step 08). S2/S3 later, with the patched image and `-k` (owner) | TOGA2 removed `tmp/`, so `--resume_from finalize` fails (mock test); a full rerun needs 256-CPU jobs (account limit); checks: unpatched programs reproduce TOGA2's files, coding unchanged (mock) |
-| 2026-12-27 | 11 | UTRs added ONLY to the pieces of genes split across scaffolds; every other projection keeps TOGA2's line, also where the patched program's minus-strand fix (patch item 2) would change it (owner) | server: the patched program changed ordinary minus-strand projections too (all item 2: only one terminal exon present, UTR only gained, coding unchanged) |
+| 2026-12-27 | 11 | UTRs added ONLY to the pieces of genes split across scaffolds; every other projection keeps TOGA2's line, also where the patched program's minus-strand fix (patch item 2) would change it (owner; confirmed after the explanation: keep it so). The image patch for S2/S3 follows the same rule (item 2 only for split pieces) | server: the patched program changed ordinary minus-strand projections too (all item 2: only one terminal exon present, UTR only gained, coding unchanged) |
 | 2026-12-13 | 08 | ~~Skip BUSCO genome mode (owner)~~ superseded 2026-12-26; never implemented or recorded until 2026-12-26 | previous server counted memory as CPUs (0.93 GB per CPU): 64 GB x 24 h next to whole-node chain jobs |
 | 2026-12-26 | 08 | BUSCO genome mode kept; BUSCO memory on the full data: proteins 32 GB (was 8), genome mode 96 GB (was 16) and 24 h (was 3 days); mock unchanged (owner) | all 7 RefSeq protein-mode jobs killed at 8 GB (2026-12-13); no whole-node jobs run now; 24 h fits the CPU-minute limit even if memory counts as CPUs; compute only |
 | 2026-12-21 | 06 | ~~TOGA2 UTR patch goes into the image only after the full unpatched run is finished and its UTRs are analysed; then TOGA2 is rerun (owner)~~ superseded 2026-12-26 for S1 | shows the size of the problem on the full data and gives a before/after comparison; mock: notebook 11 |
@@ -224,9 +227,3 @@ why it matters, the options and their effect, and a recommendation.
   cleaned, S1 not (S1 and S2 then differ in one step), unless S1 is also cleaned from its saved chains (rerun of
   S1 TOGA2). Options: keep it off for both (consistent, as now), or turn it on for both (S1 TOGA2 rerun, ~1 day).
   Recommendation: keep it off for both for now; report the memory problem to the developers (issue #124).
-- UTR patch in the TOGA2 image (for S2/S3): the patch's item 2 (minus-strand choice of terminal exon for unprojected
-  UTR next to the coding part) is needed for split-gene pieces but in the image also changes ordinary projections
-  (S1: some minus-strand projections with only one terminal exon present gain a UTR; coding unchanged). S1 got
-  split-gene pieces only (owner, 2026-12-27). Options: restrict item 2 to split pieces in the image (S1, S2 and S3
-  treated alike; TOGA2's bug stays for other projections), or keep it for all (fixes the bug; S1 then differs from
-  S2/S3 unless step 11 is redone for S1). Recommendation: restrict it, so all three settings follow the same rule.

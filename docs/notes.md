@@ -21,7 +21,12 @@ Format:
   TOGA2's own order is random); the report gives how many other projections the program changed (not used).
 - Checked in the VM: unit test of the combining (an other projection changed by the program keeps its original line);
   mock copy as before (patched BED = notebook 11's and the full patched mock run's; rerun safe).
-- Open for the image (S2/S3): the patch's item 2 then acts on all projections; restrict it to split pieces or keep it.
+- Applied on the server (all checks OK). Owner, after the explanation of item 2 (TOGA2's own bug: on the minus
+  strand the adjacent UTR needs both terminal exons): keep split genes only; the image patch for S2/S3 the same way.
+- New `docs/toga2_issues.md`: 7 TOGA2 bugs and 5 design problems found so far, each with code location (checked in
+  the image), mock example and workaround; for a report to the developers (owner asked to collect them).
+- `full only_s1` dry run on the server listed `toga2_run`: without mode `resume_toga2_alignment` the TOGA2 command
+  differs from the one Snakemake recorded for the resume run (code-change trigger). Proposed: `--rerun-triggers mtime`.
 
 ## 2026-12-26 (late night, 2) — step 11: first server job out of memory
 - Step 11 job for S1 (4 CPUs / 64 GB) killed by SLURM after 2.7 min (OUT_OF_MEMORY, oom_kill) in the first UTR step
