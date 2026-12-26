@@ -11,6 +11,19 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-27 — step 08: S1 QC, 6 of 8 OMArk jobs failed (taxonomy database missing on the new server)
+- `full only_s1 --rerun-triggers mtime` (2026-12-26 20:53–21:44): BUSCO (8 protein jobs + genome mode, the genome
+  job ~50 min at 96 GB), step 01, step 10 and OMArk for S1 and C. porosus OK; OMArk failed for the other 6
+  proteomes, so the QC table was not written.
+- Cause: OMArk reads the NCBI taxonomy from ete3's database in the home folder (`~/.etetoolkit/taxa.sqlite`). The
+  marker of rule `omark_taxonomy` (`08_omark/ncbi_taxonomy_ready.txt`) was in the restored project, but the new
+  server's home folder had no database, so every OMArk job tried to build it at the same time: broken downloads,
+  "database is locked" (ete3 1.x `update_db`, read in the OMArk image). The first finished job (C. porosus) built it.
+- ete3 writes `taxdump.tar.gz` and its temporary tables (`taxa.tab`, `syn.tab`, `merged.tab`) into the current
+  folder, here the project folder; failed jobs leave them there.
+- Next: check the database, remove the leftovers, rerun (only the 6 OMArk jobs and the QC table). Proposed for the
+  cleanup round: rule `omark` stops at once with a clear message when the database is missing.
+
 ## 2026-12-27 — step 11: UTRs only for split genes
 - Step 11 rerun (250 GB) not applied: 4 checks passed (TOGA2's files reproduced, same projections, coding identical),
   but lines outside split genes changed too. Diagnosis on the server: every one of them is the patch's item 2 (minus
