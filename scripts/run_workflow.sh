@@ -11,7 +11,7 @@
 #   no_qc                without steps 01 and 08 (assembly statistics; BUSCO, OMArk, QC table)
 #   no_ncbi_naming       without step 10 (final files with the query's NCBI sequence names)
 #   no_spliceai_check    without the two SpliceAI checks of step 06
-#   only_s1              only setting S1 (C. siamensis): no alligator run, no S2/S3, no step 08 QC table
+#   only_s1              only setting S1 (C. siamensis): no alligator run, no S2/S3; QC table with S1 and the comparisons
 #   with_fcs             adds step 02, FCS-GX contamination screen (report only; server with 512 GiB RAM)
 #   with_repeat_masking  adds step 03, RepeatModeler + RepeatMasker; steps 04-10 then use the new masking
 #   resume_toga2_alignment  after TOGA2 stopped on failed alignment batches: rerun only those (same inputs only)

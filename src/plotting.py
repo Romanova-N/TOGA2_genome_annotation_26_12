@@ -42,6 +42,9 @@ TOGA2_CLASS_LABELS = {
 # Which reference run(s) support an S3 gene (step 07)
 REFERENCE_SUPPORT_COLORS = {"both": "#009E73", "csia_Csi_T2T_1.0": "#0072B2", "amis_rAllMis1": "#CC79A7"}
 
+# Gene drawings (step 11): coding part and UTR of the exons
+UTR_COLORS = {"coding": "#0072B2", "UTR": "#E69F00"}
+
 
 def stacked_bars(
     table: pd.DataFrame, colors: dict[str, str], labels: dict[str, str] | None, title: str, xlabel: str
@@ -81,10 +84,82 @@ def dot_panels(table: pd.DataFrame, columns: dict[str, str], title: str) -> plt.
     return fig
 
 
+def split_gene_plot(annotations: dict[str, pd.DataFrame], projection: str) -> plt.Figure:
+    """Draw a gene split across scaffolds: one row per annotation (label -> table of read_annotation; the last one
+    must contain every exon), the pieces from 5' to 3', exons to scale, introns shortened to a fixed length.
+
+    Used in: notebooks/11_utr_fix.ipynb
+    """
+    labels = list(annotations)
+    complete = annotations[labels[-1]]
+    pieces = sorted((n for n in complete.index if n.split("$")[0] == projection), key=lambda n: int(n.split("$")[1]))
+    n_exons = sum(len(complete.loc[piece, "exons"]) for piece in pieces)
+    total = sum(end - start for piece in pieces for start, end in complete.loc[piece, "exons"])
+    intron = min(0.015, 0.4 / n_exons) * total
+    fig, ax = plt.subplots(figsize=(11, 0.7 * len(labels) + 1.4))
+    x = 0.0
+    for number, piece in enumerate(pieces):
+        forward = complete.loc[piece, "strand"] == "+"
+        piece_start = x
+        drawn = {row: [] for row in range(len(labels))}  # x range of each annotation's exons
+        for start, end in sorted(complete.loc[piece, "exons"], reverse=not forward):
+            for row, label in enumerate(labels):
+                for column, color, height in [
+                    ("exons", UTR_COLORS["UTR"], 0.24),
+                    ("coding", UTR_COLORS["coding"], 0.5),
+                ]:
+                    for s, e in annotations[label].loc[piece, column]:
+                        if s >= start and e <= end:
+                            left = x + (s - start if forward else end - e)
+                            ax.barh(row, e - s, left=left, height=height, color=color, zorder=2)
+                            drawn[row] += [left, left + e - s]
+            x += end - start + intron
+        for row, ends in drawn.items():
+            ax.plot([min(ends), max(ends)], [row, row], color="#999999", linewidth=1, zorder=1)
+        name = f"${piece.split('$')[1]}: {complete.loc[piece, 'chrom']} ({complete.loc[piece, 'strand']})"
+        ax.text(piece_start, -0.5 - 0.25 * (number % 3), name, fontsize=8, va="bottom")
+        x += 0.05 * total
+    ax.set_yticks(range(len(labels)), labels)
+    ax.set_ylim(len(labels) - 0.5, -1.3)
+    ax.set_xlabel("exon length (bp, to scale; introns shortened), 5' to 3'")
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=color) for color in UTR_COLORS.values()]
+    ax.legend(handles, UTR_COLORS, loc="center left", bbox_to_anchor=(1.01, 0.5), frameon=False)
+    ax.set_title(projection, loc="left")
+    fig.tight_layout()
+    return fig
+
+
+def utr_length_plot(table: pd.DataFrame, title: str) -> plt.Figure:
+    """UTR length in the query against the reference transcript (log scales; dashed line = same length), one panel
+    per side; transcripts of one scaffold in grey, pieces of split genes in color.
+
+    table: columns split, utr5, utr3, ref_utr5, ref_utr3. Transcripts without a UTR on that side are not shown.
+
+    Used in: notebooks/11_utr_fix.ipynb
+    """
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 4.4))
+    for ax, side in zip(axes, ["utr5", "utr3"]):
+        shown = table[(table[side] > 0) & (table[f"ref_{side}"] > 0)]
+        limits = [shown[[side, f"ref_{side}"]].min().min() / 1.5, shown[[side, f"ref_{side}"]].max().max() * 1.5]
+        ax.plot(limits, limits, color="#999999", linewidth=1, linestyle="--", zorder=1)
+        for split, color, label in [(False, "#999999", "one scaffold"), (True, OKABE_ITO[3], "split gene, patched")]:
+            part = shown[shown["split"] == split]
+            text = f"{label} (n = {len(part)})"
+            ax.scatter(part[f"ref_{side}"], part[side], s=45, color=color, edgecolor="white", label=text, zorder=2)
+        ax.set(xscale="log", yscale="log", xlim=limits, ylim=limits, title=f"{side[-1]}'UTR")
+        ax.set(xlabel="reference transcript (bp)", ylabel="projection in the query (bp)")
+        ax.legend(frameon=False, loc="upper left")
+    fig.suptitle(title)
+    fig.tight_layout()
+    return fig
+
+
 def save_figure(fig: plt.Figure, folder: Path, name: str) -> None:
     """Save a figure as .png (quick view) and .pdf (publication) in `folder` (created if needed).
 
-    Used in: notebooks/09_summary.ipynb
+    Used in: notebooks/09_summary.ipynb, notebooks/11_utr_fix.ipynb
     """
     folder.mkdir(parents=True, exist_ok=True)
     fig.savefig(folder / f"{name}.png", dpi=150, bbox_inches="tight")

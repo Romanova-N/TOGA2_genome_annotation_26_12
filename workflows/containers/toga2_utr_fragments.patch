@@ -1,0 +1,170 @@
+TOGA2: add UTRs to projections split across several scaffolds (utr_projector.rs)
+
+TOGA2 v2.0.12 (develop of 2026-12-21 has the same file). Apply in the TOGA2 folder: patch -p1 < this_file
+
+1. Pieces of a fragmented projection are named {transcript}#{chain1},{chain2}$1, ...; the program failed to read
+   '{chain1},{chain2}$1' as a chain number and wrote the pieces without UTRs. Now each terminal piece is assigned to
+   its chain (found through the exon metadata) and gets the 5'-UTR if it has the first exon, the 3'-UTR if it has
+   the last one. If no single chain fits, the piece is written as before.
+2. Unprojected adjacent UTRs (--deduce-adjacent-regions, --fixed-adjacent-regions): on the minus strand the opposite
+   terminal exon was checked, so a projection without it lost the UTR. The right exon is already checked just above.
+
+--- a/src/rust/src/bin/utr_projector.rs
++++ b/src/rust/src/bin/utr_projector.rs
+@@ -108,6 +108,45 @@
+ //     let path = File::open(file).unwrap();
+ //     Box::new(BufReader::new(MultiGzDecoder::new(path))) as Box<dyn BufRead>
+ // }
++
++/// A piece of a fragmented projection, i.e. of a projection assembled from several chains.
++/// Such projections are named {transcript}#{chain1},{chain2}, and each piece is a separate BED line
++/// with a '$'-separated number: {transcript}#{chain1},{chain2}$1
++struct Fragment {
++    transcript: String,
++    projection: String,
++    bed: BedEntry
++}
++
++/// An exon of a fragmented projection, as listed in the exon metadata file
++struct FragmentExon {
++    num: u16,
++    chain: u32,
++    chrom: String,
++    start: u64,
++    end: u64,
++    is_present: bool
++}
++
++/// Finds the chain a piece comes from, and whether the piece contains the first and the last exon
++/// of the projection with these exons being present.
++/// The piece number does not define the chain, since TOGA2 numbers only the pieces it has written;
++/// therefore, the chain is inferred from the exons located within the piece.
++/// Returns None if there is no such chain or more than one
++fn locate_fragment(piece: &BedEntry, exons: &[FragmentExon], last_exon: u16) -> Option<(u32, bool, bool)> {
++    let chrom = piece.chrom()?;
++    let start = *piece.start()?;
++    let end = *piece.end()?;
++    let in_piece: Vec<&FragmentExon> = exons
++        .iter()
++        .filter(|x| x.chrom.as_str() == chrom.as_str() && x.start >= start && x.end <= end)
++        .collect();
++    let chain = in_piece.first()?.chain;
++    if in_piece.iter().any(|x| x.chain != chain) {return None}
++    let has_first = in_piece.iter().any(|x| x.num == 1 && x.is_present);
++    let has_last = in_piece.iter().any(|x| x.num == last_exon && x.is_present);
++    Some((chain, has_first, has_last))
++}
+ 
+ fn get_tr(proj: &str) -> String {
+     let proj_comps = proj.split('#').collect::<Vec<&str>>();
+@@ -139,6 +178,11 @@
+     // query chrom size dict for fast access at the final step of the pipeline
+     let mut query_chr2size: FxHashMap<u32, u64> = FxHashMap::default();
+ 
++    // pieces of fragmented projections, and the exons of these projections
++    let mut fragments: Vec<Fragment> = Vec::new();
++    let mut fragment_exons: FxHashMap<String, Vec<FragmentExon>> = FxHashMap::default();
++    let mut proj2last_num: FxHashMap<String, u16> = FxHashMap::default();
++
+     // open the output file
+     let mut output_file = match args.output.as_str() {
+         "stdout" => {Box::new(io::stdout()) as Box<dyn Write>},
+@@ -256,6 +300,14 @@
+             let comps: Vec<&str> = query_bed.name().unwrap().split('#').collect();
+             let last_field: usize = comps.len() - 1;
+             let chain_field: usize = if comps[last_field] == "retro" || comps[last_field] == "paralog" {last_field - 1} else {last_field};
++            // pieces of fragmented projections are assigned to their chains once the exon metadata are read
++            if let Some((chain_ids, _)) = comps[chain_field].split_once('$') {
++                let transcript = comps[..chain_field].join("#");
++                let projection = format!("{}#{}", transcript, chain_ids);
++                fragment_exons.entry(projection.clone()).or_default();
++                fragments.push(Fragment{transcript, projection, bed: query_bed});
++                continue;
++            }
+             let chain_num = match comps[chain_field].parse::<u32>(){ // NOTE: picking the third rather than the last item to accommodate for `#retro` and other postfixes
+                 Ok(num) => {num},
+                 Err(_) => {
+@@ -282,7 +334,6 @@
+     let mut proj2last_exon: FxHashMap<String, bool> = FxHashMap::default();
+     let exon_meta_start = Instant::now();
+     {
+-        let mut proj2last_num: FxHashMap<String, u16> = FxHashMap::default();
+         for line in read(args.exon_meta).lines() {
+             if let Ok(parsed_line) = line {
+                 let exon_meta_data: Vec<&str> = parsed_line.split('\t').collect();
+@@ -297,6 +348,18 @@
+                     .nth(0)
+                     .expect("Failed to parse exon status") == 'I';
+                 let exon_num = exon_meta_data[1].parse::<u16>().expect("Failed to parse exon number");
++                if let Some(exons) = fragment_exons.get_mut(proj) {
++                    // exons without coordinates in the query (NA) do not belong to any piece
++                    if let (Ok(chain), Ok(start), Ok(end)) = (
++                        exon_meta_data[2].parse::<u32>(),
++                        exon_meta_data[4].parse::<u64>(),
++                        exon_meta_data[5].parse::<u64>()
++                    ) {
++                        exons.push(FragmentExon{
++                            num: exon_num, chain, chrom: exon_meta_data[3].to_string(), start, end, is_present: exon_status
++                        });
++                    }
++                }
+                 if exon_num == 1 {
+                     proj2first_exon.insert(proj.to_string(), exon_status);
+                 }
+@@ -310,6 +373,28 @@
+     }
+ 
+     println!("Exon metadata file parsing time: {:?}", exon_meta_start.elapsed());
++
++    // from here on, treat each terminal piece of a fragmented projection as a projection of its own chain;
++    // the 5'-UTR can be added only to the piece with the first exon, and the 3'-UTR to the piece with the last one
++    for fragment in fragments {
++        let last_exon = *proj2last_num.get(&fragment.projection).unwrap_or(&0);
++        let location = locate_fragment(&fragment.bed, &fragment_exons[&fragment.projection], last_exon);
++        if let Some((chain, has_first, has_last)) = location {
++            let key = format!("{}#{}", fragment.transcript, chain);
++            // the same transcript can have another projection via this chain; do not mix the two up
++            if (has_first || has_last) && !query_tr2bed.contains_key(&key) {
++                chain2trs.entry(chain).or_default().push(fragment.transcript);
++                proj2first_exon.insert(key.clone(), has_first);
++                proj2last_exon.insert(key.clone(), has_last);
++                query_tr2bed.insert(key, fragment.bed);
++                continue;
++            }
++        }
++        // no UTR to add: write the piece as is
++        if let Err(e) = writeln!(output_file, "{}", to_line(&fragment.bed, 12).unwrap()) {
++            eprintln!("Failed to write the line: {}", e);
++        }
++    }
+ 
+     // read the chain file; likely only a narrow selection of chains is required
+     // TODO: Ideally read one chain at a time;
+@@ -527,11 +612,8 @@
+                         (thick_start.checked_sub(*utr_size).unwrap_or(0), thick_start)
+                     }
+                 };
+-                let terminal_exon_present = match strand {
+-                    true => {proj2last_exon.get(&name)},
+-                    false => {proj2first_exon.get(&name)}
+-                }.expect(&format!("Projection {} is missing from exon metadata file", name));
+-                if *terminal_exon_present {
++                // the last exon is known to be present; skip empty grafts at the sequence end
++                if start < end {
+                     let adjacent_graft = BedEntry::bed3(String::new(), start, end);
+                     if name == "XM_059874414#LOC132342188#8" {
+                         println!("adjacent_graft_3'={:#?}", adjacent_graft);
+@@ -573,11 +655,8 @@
+                         (thick_end, min(thick_end + *utr_size, query_size))
+                     }
+                 };
+-                let terminal_exon_present = match strand {
+-                    true => {proj2first_exon.get(&name)},
+-                    false => {proj2last_exon.get(&name)}
+-                }.expect(&format!("Projection {} is missing from exon metadata file", name));
+-                if *terminal_exon_present {
++                // the first exon is known to be present; skip empty grafts at the sequence end
++                if start < end {
+                     let adjacent_graft = BedEntry::bed3(String::new(), start, end);
+                     val.graft(
+                         adjacent_graft, 

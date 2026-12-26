@@ -37,9 +37,9 @@ LOGS = f"logs/{DATASET}"
 #                       checked by the user beforehand, e.g. NCBI's FCS report of the assembly)
 #   no_qc               without the quality checks: step 01 (assembly statistics) and step 08 (BUSCO, OMArk, QC table)
 #   no_ncbi_naming      without step 10 (final files with the query's NCBI sequence names)
-#   only_s1             only setting S1 (C. siamensis): steps 04-06 and 10 for S1 alone, without the alligator run
-#                       (S2), S3 and the QC table of step 08 (it needs all three); a later run without it continues
-#                       the alligator where it stopped
+#   only_s1             only setting S1 (C. siamensis): steps 04-06, 08 and 10 for S1 alone, without the alligator
+#                       run (S2) and S3; the QC table of step 08 then has S1 and the comparisons only. A later run
+#                       without it continues the alligator where it stopped and redoes the QC table with all three
 #   no_spliceai_check   without step 06's two SpliceAI checks (before TOGA2: can TOGA2 read the tracks; after: how
 #                       many splice sites have SpliceAI support)
 #   with_fcs            adds step 02: FCS-GX contamination screen of the query (report only; nothing is removed;
@@ -236,7 +236,7 @@ rule all:
         [f"{OUT}/06_{g}_toga2/query_annotation.bed" for g in RUN_REFERENCES],
         [] if SKIP_SPLICEAI_CHECK else [f"{TABLES}/06_{g}_spliceai_support.tsv" for g in RUN_REFERENCES],
         [] if ONLY_S1 else f"{setting_folder('S3')}/query_annotation.bed",
-        [] if SKIP_QC or ONLY_S1 else f"{TABLES}/08_annotation_qc.tsv",
+        [] if SKIP_QC else f"{TABLES}/08_annotation_qc.tsv",
         [] if SKIP_NCBI_NAMING else [f"data/processed/{DATASET}/10_{s}_ncbi_names" for s in RUN_SETTINGS],
 
 

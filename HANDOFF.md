@@ -68,18 +68,20 @@ asks for 40 CPUs / 250 GB / 24 h (only the 40 failed batches rerun, 1 CPU each);
 every batch failed: TOGA2's binary `exon_storage.hdf5` files keep the old server's path, which the restore did not
 replace; fixed by `PREVIOUS_PROJECT_DIR` in `refs.env` (extra container bind; `724c1bd`).
 **S1 finished 2026-12-26** (steps 06 and 10, unpatched TOGA2 image): all 40 batches rerun, step 10 round-trip OK,
-SpliceAI used (49% / 46% of all splice sites with a probability; breakdown by class pending; `docs/notes.md`
-2026-12-26 night). `PREVIOUS_PROJECT_DIR` can be removed from `refs.env`.
-Next (owner): S1 UTR analysis (plan step 2 below). Mock run on the new server: skipped for now (owner), needed
-before step 08 there. Ask the server's support to raise the CPU-minute limit: the alligator chains (S2, S3;
-recomputed, proposal: Nextflow's cache is tied to the old paths) need 256-CPU jobs of up to 72 h.
-Then (owner, 2026-12-21):
-1. Let the full run finish with the unpatched TOGA2 image; the UTR patch is not pulled before that.
-2. Analyse the UTRs of the unpatched S1 and S2 runs, above all of genes split across scaffolds.
-3. Add `toga2_utr_fragments.patch` to `workflows/containers/toga2.def`, rebuild the image, pull, and rerun step 06
-   (TOGA2 runs only; chains and SpliceAI tracks are reused), 07 and 10. Keep a copy of the unpatched step 06, 07 and 10
-   outputs first: the rerun overwrites them.
-4. QC (`step08_comparisons`; BUSCO proteins need more than 8 GB, open) and `full`, on the patched annotations.
+SpliceAI fully used (FI exons 99.6% with a probability, as on the mock; `docs/notes.md` 2026-12-26 night).
+Keep `PREVIOUS_PROJECT_DIR` in `refs.env` until the patched S1 is done.
+**Plan changed (owner, 2026-12-26):** UTR patch for S1 now, then QC of S1 alone; S2/S3 later, after the owner tidies
+the code on the server and tests it with the mock and then S2 (TOGA2's `-k` and the patched image then).
+The UTR patch cannot go through TOGA2's own resume (`--resume_from finalize` needs `tmp/`, deleted at the end of a
+run; mock test). Instead `scripts/11_patch_utrs.py` (owner chose this option) reruns TOGA2's UTR step (patched) and
+GTF conversion on the final files, after reproducing TOGA2's files with the original programs; the UCSC BigBed files
+keep the unpatched UTRs. Tested in the VM on a copy of the mock S1 (same BED and GTF as the full patched mock run;
+rerun safe; step 10 picks it up). Mode `only_s1` now includes step 08 (S1 + 7 RefSeq comparisons; dry runs OK).
+Uncommitted.
+Next (owner): commit; on the server `git pull`, copy `data/interim/mock/11_utr_fix/utr_projector_patched` from the
+Mac, run step 11 for S1 (`docs/server_run_guide.md`, "Step 11"), then `full only_s1` (step 10 rebuilt + QC; its job
+list must not contain `toga2_run`). Before step 08: mock run on the new server (owner); BUSCO memory (open question).
+Ask the server's support to raise the CPU-minute limit (S2 needs 256-CPU jobs of up to 72 h).
 
 ## Analysis steps
 
@@ -99,7 +101,7 @@ all via Snakemake, every tool in an Apptainer container. Status below: in this (
 | 08 | `workflows/rules/08_annotation_qc.smk` | done, VM | 2026-12-11 (mock) | BUSCO (proteins + genome), OMArk, TOGA2 classes, gene structure; table `results/tables/<ds>/08_annotation_qc.tsv` |
 | 09 | `notebooks/09_summary.ipynb` | done, VM (fresh kernel, 6 s; HTML exported) | 2026-12-11 (mock) | table + 6 figures in `results/figures/<ds>/` |
 | 10 | `workflows/rules/10_ncbi_names.smk` | done, VM; S1 done on the server | 2026-12-26 (full, S1) | S1/S2/S3 BED, GTF, pseudogenes, mutations, BigBed with NCBI sequence names; round-trip checked |
-| 11 | `notebooks/11_utr_fix.ipynb`, `scripts/11_build_utr_projector.sh`, `scripts/11_run_toga2_patched.sh` | done, VM (mock only) | 2026-12-21 (mock) | check of the TOGA2 patch `workflows/containers/toga2_utr_fragments.patch` (UTRs of genes split across scaffolds); NOT yet in the TOGA2 image or the workflow |
+| 11 | `notebooks/11_utr_fix.ipynb`, `scripts/11_build_utr_projector.sh`, `scripts/11_run_toga2_patched.sh`, `scripts/11_patch_utrs.py` | notebook done, VM (mock); patch script tested on a mock copy | 2026-12-26 (mock) | check of the TOGA2 patch `workflows/containers/toga2_utr_fragments.patch` (UTRs of genes split across scaffolds) and its application to a finished run; NOT in the TOGA2 image or the workflow |
 
 ## Decisions and evidence
 
@@ -174,7 +176,8 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-26 | all | Move to the new server (the previous one ends 2026-12-31); S1 results restored and continued (TOGA2 resume of the 40 failed batches, same TOGA2 SIF as before); alligator chains recomputed (owner: move and save; recomputing the alligator: agent proposal, owner to confirm) | saved files checked by sha256; restored without Snakemake records, so file dates decide; restore tested on made-up data (`docs/notes.md` 2026-12-26) |
 | 2026-12-26 | 05–06 | New server settings: partitions `cpu` / `fat`, one node job 256 CPUs / 700 GB, chain attempts 72 h (up to 4), CESAR alignment memory per class 340/115/112/50/45 GB (agent proposal, owner to confirm) | nodes 256 CPUs / ~755 GiB, 3-day limit, no CPU-minute limit on the account; classes run at once, 662 GB together |
 | 2026-12-26 | 06 | Mode `resume_toga2_alignment`: TOGA2 job of 40 CPUs / 250 GB / 24 h with matching Nextflow settings (`06_toga2_nextflow_config/resume/`); normal runs keep 256 / 700 GB (owner) | new server account: 60,000 CPU-minutes of running jobs (256 x 24 h never starts); each alignment batch runs on 1 CPU, only the 40 failed ones rerun; results unchanged |
-| 2026-12-21 | 06 | TOGA2 UTR patch goes into the image only after the full unpatched run is finished and its UTRs are analysed; then TOGA2 is rerun (owner) | shows the size of the problem on the full data and gives a before/after comparison; mock: notebook 11 |
+| 2026-12-26 | 08/11 | S1: UTR patch applied to the finished run's BED with UTRs and GTF by rerunning TOGA2's UTR step (patched) and GTF conversion (`scripts/11_patch_utrs.py`); UCSC BigBed files stay unpatched; then QC of S1 alone (mode `only_s1` now includes step 08). S2/S3 later, with the patched image and `-k` (owner) | TOGA2 removed `tmp/`, so `--resume_from finalize` fails (mock test); a full rerun needs 256-CPU jobs (account limit); checks: unpatched programs reproduce TOGA2's files, coding unchanged (mock) |
+| 2026-12-21 | 06 | ~~TOGA2 UTR patch goes into the image only after the full unpatched run is finished and its UTRs are analysed; then TOGA2 is rerun (owner)~~ superseded 2026-12-26 for S1 | shows the size of the problem on the full data and gives a before/after comparison; mock: notebook 11 |
 | 2026-12-09 | 10 | New step 10: final files of every setting with the query's NCBI sequence names (owner asked) | step 04 renames '.' -> '_' for TOGA2 |
 | 2026-12-09 | 06 | TOGA2 image keeps TOGA2's own bigWigToWig (UCSC v489, sha256-checked) with Ubuntu libs + OpenSSL 1.1.1w/libiconv from conda-forge (`ucsc_libs`); `toga2.py spliceai` run without `-nc` | conda's bigWigToWig 482 lacks `-bed`, so TOGA2 silently ran without SpliceAI; `-nc` without exec script runs `nextflow None` (TOGA2 2.0.12 bugs, `docs/notes.md`) |
 | 2026-12-09 | 06 | Full data: TOGA2 runs stop if TOGA2 cannot read the SpliceAI tracks (`06_check_spliceai_tracks.py --stop-if-unreadable`); every run reports how many splice sites have SpliceAI support | silent failure seen above |
@@ -211,3 +214,9 @@ why it matters, the options and their effect, and a recommendation.
   cleaned, S1 not (S1 and S2 then differ in one step), unless S1 is also cleaned from its saved chains (rerun of
   S1 TOGA2). Options: keep it off for both (consistent, as now), or turn it on for both (S1 TOGA2 rerun, ~1 day).
   Recommendation: keep it off for both for now; report the memory problem to the developers (issue #124).
+- BUSCO memory on the full data: `busco_proteins` asks SLURM for 8 GB and `busco_genome` (genome mode on the query
+  assembly) for 16 GB, while `docs/resources.md` estimates 16 and 64 GB (estimates, not measured); HANDOFF noted
+  earlier that BUSCO proteins need more than 8 GB. A job above its request is killed (no automatic retry; the next run
+  of the workflow command starts it again). Effect:
+  compute only, results unchanged. Options: keep (risk of a killed job) or raise to 16 / 64 GB (~2x / 4x the request,
+  still within the account limit). Recommendation: raise before the S1 QC run.

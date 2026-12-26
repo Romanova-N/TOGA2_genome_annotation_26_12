@@ -224,6 +224,17 @@ All annotation parameters were TOGA2 defaults [default]. The values in effect, f
   with bounded writes. Long paths otherwise overflowed it (crashes seen in 2 of 150 jobs during testing). The
   alignment algorithm is unchanged.
 
+**UTRs of genes split across scaffolds ([custom], step 11).** TOGA2 2.0.12 writes a gene that lies on several query
+scaffolds as pieces (`transcript#gene#chains$1`, `$2`, ...), and its UTR step (`utr_projector`) wrote these pieces
+without UTRs: it could not read their chain field. A patch (`workflows/containers/toga2_utr_fragments.patch`) assigns
+each terminal piece to its chain through TOGA2's exon table and gives the 5'UTR to the piece with the first exon and
+the 3'UTR to the piece with the last one. It also fixes the choice of terminal exon for unprojected adjacent UTRs on
+the minus strand. Coding sequences are unchanged. S1 ran with the unpatched image; the patch was applied afterwards to
+its final files (TOGA2 had removed the intermediate files needed to resume it). TOGA2's own UTR step (patched) and GTF
+conversion (bed2gtf) were rerun with the run's recorded settings, after checking that the unpatched programs, run the
+same way, reproduce TOGA2's files exactly. The UCSC browser tracks of S1 keep the unpatched UTRs.
+[TO FILL: number of split-gene pieces and pieces gaining a UTR in S1; how S2 is run]
+
 ## Integration of the two runs: setting S3 (step 07)
 
 The *C. siamensis* (S1) and *A. mississippiensis* (S2) runs were combined with `toga2.py integrate` (TOGA2 v2.0.12).
@@ -356,6 +367,7 @@ of the choice of reference, not the effect of distance alone.
 | 05 | make_lastz_chains | memory / time per task | LASTZ 1.6 GB, 10 h; gap filling 1.6 GB, 6 h; chain scoring 8 GB; chaining steps 10 h | 24 GB, 30 min; 24 GB, 30 min; 50 GB; 2 h | compute only (measured LASTZ peak 1.2 GB; long tasks were killed at 30 min) |
 | 06 | TOGA2 spliceai | memory per job | 4 GB | 24 GB | compute only (measured ~3.4 GB per job; sets how many jobs run at once) |
 | 06 | TOGA2 image | CESAR2 profile-path buffer | 1,024 bytes | 256 bytes | bug fix; algorithm unchanged |
+| 06/11 | TOGA2 UTR step | UTRs of split-gene pieces | projected (patch) | none written | bug fix; coding sequences unchanged; S1: applied to the final files, browser tracks unpatched |
 | 07 | integrate | input BED | with UTRs | either allowed | S3 keeps UTRs like S1 and S2 |
 | 07 | integrate | run priority | *C. siamensis* first | input order | stated explicitly |
 | 08 | — | proteome per annotation | longest protein per gene; TOGA2: FI, I, PI, UL only | — | same rule for all annotations; comparable with RefSeq |

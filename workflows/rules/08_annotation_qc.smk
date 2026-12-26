@@ -10,7 +10,8 @@
 # taxonomy once (rule omark_taxonomy: downloaded on the host, read into ete3's database inside the omark container).
 
 COMPARISONS = genomes_with_role(GENOME_SHEET, "comparison")
-ANNOTATIONS = SETTINGS + COMPARISONS
+# mode only_s1: S1 and the comparisons only (RUN_SETTINGS, Snakefile)
+ANNOTATIONS = RUN_SETTINGS + COMPARISONS
 DATABASES = read_refs(["BUSCO_DOWNLOADS_DIR", "OMAMER_DB"])
 BUSCO_LINEAGE = config["busco"]["lineage"]
 BUSCO_LINEAGE_DIR = f"{DATABASES['BUSCO_DOWNLOADS_DIR']}/lineages/{BUSCO_LINEAGE}"
@@ -184,13 +185,13 @@ rule qc_summary:
         omark=[f"{OUT}/08_omark/{a}/{a}.sum" for a in ANNOTATIONS],
         toga2=[
             f"{setting_folder(setting)}/{name}"
-            for setting in SETTINGS
+            for setting in RUN_SETTINGS
             for name in ["query_genes.tsv", "query_annotation.bed"]
         ],
     output:
         f"{TABLES}/08_annotation_qc.tsv",
     params:
-        toga2=" ".join(f"--toga2 {setting}={setting_folder(setting)}" for setting in SETTINGS),
+        toga2=" ".join(f"--toga2 {setting}={setting_folder(setting)}" for setting in RUN_SETTINGS),
     shell:
         "python scripts/08_qc_summary.py --dataset {DATASET} --annotations {ANNOTATIONS}"
         " --work-folder {OUT} --busco-lineage {BUSCO_LINEAGE} --query {QUERY}"

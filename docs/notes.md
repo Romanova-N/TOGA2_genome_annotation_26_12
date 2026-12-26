@@ -11,15 +11,35 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-26 (late night) — steps 08, 11: UTR patch for the finished S1; QC of S1 alone
+- Plan changed (owner): UTR patch for S1 now, then QC of S1 alone; S2/S3 later, after the owner tidies the code on
+  the server and tests it with the mock and S2 (patched image and TOGA2's `-k` then).
+- `--resume_from finalize` with the patched UTR program does not work on a finished run: TOGA2 deletes `tmp/` at the
+  end (no `-k`), and finalize reads from it (mock copy: "Orthology summary file .../tmp/annotation_raw/
+  orthology_classification.tsv does not exist"). The BigBed step also reads `tmp/`. A full S1 rerun needs 256-CPU jobs
+  (account limit). Owner chose option 1: the patch on the final files, BigBed files left unpatched.
+- New `scripts/11_patch_utrs.py`: keeps the unpatched BED with UTRs + GTF, reruns TOGA2's UTR step and GTF conversion
+  (ProvisionalIsoformMapper + bed2gtf, as in `toga_main.create_gtf`) with the run's saved settings; applies only if
+  the original programs reproduce TOGA2's files and coding parts / other genes are unchanged; moves step 10's folder
+  aside. First test failed safely (nothing applied): bed2gtf's `gene` line of a split gene spans all pieces and changes
+  with their UTRs, and carries no `$`; the GTF check now leaves out every line of split genes.
+- Checked in the VM on a copy of the mock S1: all 6 checks pass; patched BED = notebook 11's, BED and GTF = the full
+  patched mock run (notebook 11 section 7); other run files unchanged; 18 of 21 pieces gain a UTR (18 expected); rerun
+  (also after step 10 was rebuilt) gives the same files; step 10's script on the patched folder changes only the 18
+  split-piece lines. Notebook 11 rerun top to bottom after the refactor (same results).
+- Mode `only_s1` now includes step 08 for S1 + the 7 RefSeq comparisons (QC table without S2/S3; a later run without
+  the mode redoes it). Dry runs (mock all / only_s1, full only_s1): 8 BUSCO protein + 8 OMArk jobs, `--toga2 S1` only.
+
 ## 2026-12-26 (night) — steps 06, 10: S1 finished on the new server
 - `full no_qc,only_s1,resume_toga2_alignment` with `PREVIOUS_PROJECT_DIR` set (`724c1bd`): one 40-CPU job, ~15:50–18:50,
   Snakemake 5 of 5 jobs done. All 40 rerun batches finished (40 new `.ok` markers; batch531 aligned TTN and KMT2C),
   then TOGA2's orthology steps (graph-based, then fine resolution with the `resume/` settings) and the final files.
 - Step 10 report OK: every file round-trip identical; BigBed annotation + decorator rebuilt
   (`data/processed/full/10_S1_ncbi_names`). TOGA2's own summary: `<run>/summary.txt` (not copied here: unpublished).
-- SpliceAI used: 49% of acceptors and 46% of donors with a probability > 0 (mock: 87%). The table counts every
-  projection's exons, also lost and missing ones (mock: missing exons 0%, FI exons 99.6%); breakdown by TOGA2 class
-  asked from the owner before reading anything into the lower share.
+- SpliceAI fully used: intact exons of FI projections 99.6% with a probability > 0 (mock: 99.6%), I 97.1%, PI 97.0%,
+  UL 93.1%, L 83.5%; missing/deleted exons 14–32%. The table's overall 49% (acceptors) / 46% (donors) (mock: 87%)
+  is low because 68% of its sites belong to projections without a TOGA2 class (on the mock: all discarded as
+  SECOND_BEST); full-data check of those given to the owner (awk, per rejection reason).
 - TOGA2 2.0.12 summary bug (for the developers' report): at the reference-gene level of the loss summary the
   percentages are divided by the number of projections, and "reference genes considered present / lost" print
   transcript counts and the projection remainder; the class counts themselves add up to the classified genes.

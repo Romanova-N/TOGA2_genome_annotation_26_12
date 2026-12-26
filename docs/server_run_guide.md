@@ -141,6 +141,26 @@ start again from their beginning. A chain job that reaches its time limit (`chai
 by Snakemake itself (`chains.retries_full`) and continues the same way. TOGA2 runs that stopped because some
 alignment batches failed: mode `resume_toga2_alignment` reruns only those batches (README.md).
 
+### Step 11: UTR patch of a finished TOGA2 run
+
+For a TOGA2 run made with the unpatched image (S1, 2026-12-26). TOGA2 deletes its `tmp/` folder at the end, so it
+cannot resume from its last step; `scripts/11_patch_utrs.py` reruns TOGA2's own UTR step (patched) and GTF conversion
+on the run's final files instead. It first keeps the unpatched files (`data/interim/full/11_S1_unpatched/`) and
+reproduces TOGA2's files with the original programs; it replaces the BED with UTRs and the GTF only if every check
+passes, and moves step 10's folder of the setting aside. The UCSC BigBed files keep the unpatched UTRs.
+
+1. The patched UTR program, built in the Mac VM (`scripts/11_build_utr_projector.sh`), copied to the same path:
+   `data/interim/mock/11_utr_fix/utr_projector_patched` (check its sha256 against the Mac copy).
+2. A small SLURM job (partition `server.partition_node`, account from `refs.env`), with `croc_toga2` active:
+   ```bash
+   sbatch -A <account> -p <partition> -c 4 --mem 64G -t 6:00:00 -J utr_patch \
+       --wrap "python scripts/11_patch_utrs.py --dataset full --setting S1 --reference csia_Csi_T2T_1.0"
+   ```
+3. Report: `logs/full/11_patch_utrs_S1_*_report.md` (status OK = applied); tables
+   `results/tables/full/11_S1_utr_patch_checks.tsv` and `11_S1_split_pieces.tsv`.
+4. The next workflow run (e.g. `full only_s1`) rebuilds step 10 from the patched files; its job list must not
+   contain `toga2_run`.
+
 ### Where results appear
 
 - Reports for each step: `logs/full/NN_*_report.md`; tool logs: `logs/full/NN_*.log`
