@@ -87,6 +87,10 @@ bash scripts/restore_saved_results.sh <folder with the saved files>
 It unpacks with the original file dates and without Snakemake's records (`.snakemake/metadata`), so Snakemake
 decides by file dates alone and reruns nothing that was finished; it rebuilds TOGA2's Nextflow settings for this
 server and points TOGA2's S1 job files to the new folder (report in `logs/restore_saved_results_*_report.md`).
+TOGA2's binary `exon_storage.hdf5` files (read by every CESAR alignment job) keep the old path; the report then asks
+for `PREVIOUS_PROJECT_DIR=<old project path>` in `~/refs.env`, and the containers see this folder at that path too.
+Without it every resumed alignment batch fails at once (CESAR: "Cannot open file" for a profile; 2026-12-26). It is
+not needed once the S1 run has finished (TOGA2 then removes its `tmp` folder).
 
 ## 3. Mock run on the server first
 

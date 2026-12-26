@@ -31,6 +31,16 @@ Format:
   order).
 - Open: the 72 h chain attempts of the alligator (256 CPUs) cannot start under this limit; owner asks the server's
   support to raise it.
+- The resume job then started (40 CPUs) but all 40 batches failed within a minute: CESAR "Cannot open file" for
+  `canon_U2_acceptor.tsv` at the previous server's project path. TOGA2's preprocessing stored that path in its 300
+  binary `exon_storage.hdf5` files (`tmp/cesar_preprocessing_res`; 4,983,501 occurrences, all under
+  `04_csia_Csi_T2T_1.0_toga2_input`); the restore script replaced the path in text files only (`grep -I`), and its
+  check skipped binary files too, so it reported 0 left (agent's mistake).
+- Fix (agent): optional `PREVIOUS_PROJECT_DIR` in `refs.env` adds the bind `<project>:<previous path>` to every
+  container, so the old path leads to the same files; no saved file is edited, results unchanged. The restore
+  script now counts binary files still holding the path and asks for the variable in its report. Checked: on the
+  server, the TOGA2 image sees a profile file through such a bind (owner); in the VM, the bind appears in the
+  commands only when set, and the restore test with a binary file reports it.
 
 ## 2026-12-26 (afternoon) — all: move to the new server
 - The previous server ends 2026-12-31: its storage is deleted, scratch and home are not moved (the operators' migration

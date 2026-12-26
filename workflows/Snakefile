@@ -1,5 +1,5 @@
 # Main workflow (steps 01-08 and 10). Run from the project folder, in the croc_toga2 environment, on Linux:
-# the Mac runs it inside the Lima VM 'apptainer', the server after 'module load apptainer'.
+# the Mac runs it inside the Lima VM 'apptainer', the server directly (with an Apptainer module if it has one).
 # Start it with scripts/run_workflow.sh (asks before heavy full-data jobs):
 #   bash scripts/run_workflow.sh <mock|full> [mode]
 # Default target 'all' = steps 01, 04-08, 10; a mode leaves parts out or adds steps 02/03 (see MODES below).
@@ -126,7 +126,7 @@ def reference_gff(genome_id):
 CONTAINERS = yaml.safe_load(CONTAINERS_FILE.read_text())
 OPTIONAL_REFS = read_optional_refs(
     ["CONTAINER_IMAGES_DIR", "APPTAINER_EXTRA_BINDS", "CRHOM_GENOME_FA", "FCS_GX_DB_DIR", "BUSCO_DOWNLOADS_DIR",
-     "OMAMER_DB", "REPEATMASKER_LIBRARIES_DIR"]
+     "OMAMER_DB", "REPEATMASKER_LIBRARIES_DIR", "PREVIOUS_PROJECT_DIR"]
 )
 IMAGES_DIR = Path(OPTIONAL_REFS.get("CONTAINER_IMAGES_DIR", TOOLS_DIR / "images"))
 MAKE_LASTZ_CHAINS_DIR = TOOLS_DIR / f"make_lastz_chains_{CONTAINERS['make_lastz_chains_pipeline']['tag']}"
@@ -145,7 +145,10 @@ def container_image(name):
 def container_binds():
     """Folders the containers must see: the project, the folders of the reference files and databases, and the
     extra folders in APPTAINER_EXTRA_BINDS (comma-separated). Real paths, because
-    links that point outside a bound folder are not followed inside a container."""
+    links that point outside a bound folder are not followed inside a container.
+    With PREVIOUS_PROJECT_DIR (results restored from another server): the project is also seen at its path there,
+    because TOGA2's binary exon_storage.hdf5 files keep that path (the restore script replaces it in text files
+    only)."""
     folders = [PROJECT_DIR, PROJECT_DIR.resolve()]
     for name in ["FCS_GX_DB_DIR", "BUSCO_DOWNLOADS_DIR", "REPEATMASKER_LIBRARIES_DIR"]:
         if name in OPTIONAL_REFS:
@@ -162,7 +165,10 @@ def container_binds():
     for folder in sorted(existing, key=lambda path: (len(path.parts), str(path))):
         if not any(folder.is_relative_to(parent) for parent in kept):
             kept.append(folder)
-    return ",".join(str(folder) for folder in kept)
+    binds = [str(folder) for folder in kept]
+    if OPTIONAL_REFS.get("PREVIOUS_PROJECT_DIR"):
+        binds.append(f"{PROJECT_DIR.resolve()}:{OPTIONAL_REFS['PREVIOUS_PROJECT_DIR']}")
+    return ",".join(binds)
 
 
 CONTAINER_BINDS = container_binds()

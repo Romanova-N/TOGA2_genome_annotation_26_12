@@ -11,7 +11,8 @@
 #      (06_toga2_nextflow_config), which are rebuilt for this server
 #   3. puts the query genome where CRHOM_GENOME_FA in refs.env points, unless a file is there already
 #   4. replaces the previous project path in the S1 TOGA2 job files with this folder, so that TOGA2's resume
-#      (mode resume_toga2_alignment) finds its inputs and writes into this folder
+#      (mode resume_toga2_alignment) finds its inputs and writes into this folder. Text files only: TOGA2's binary
+#      exon_storage.hdf5 files keep the previous path, so the report then asks for PREVIOUS_PROJECT_DIR in refs.env
 # Not a numbered analysis step: it moves files and computes nothing. Writes a log and a report to logs/.
 
 set -euo pipefail
@@ -120,6 +121,14 @@ else
     if [[ $left -ne 0 ]]; then
         echo "ERROR: $left files still hold the previous path" >&2
         exit 1
+    fi
+    # binary files (TOGA2's exon_storage.hdf5, read by every CESAR alignment job) cannot be edited: the containers
+    # must see this folder at the previous path too (workflows/Snakefile, container_binds)
+    binary=$({ grep -rlaF --exclude-dir=cesar_alignment_res "$old" "$D/tmp" || true; } | wc -l)
+    echo "binary files still holding the previous path: $binary"
+    if [[ $binary -ne 0 ]]; then
+        notes+=("**Set PREVIOUS_PROJECT_DIR=$old in refs.env before the resume**: $binary binary files of $D/tmp
+  (exon_storage.hdf5) keep that path; the containers then see this folder there too")
     fi
 fi
 

@@ -64,8 +64,11 @@ and `scripts/restore_saved_results.sh` (tested on made-up data in the VM), commi
 New server set up 2026-12-26 by the owner: saved files checked and restored (OK), images fetched and tested (OK),
 downloads done (BUSCO lineage copied from the Mac: BUSCO's server down). The S1 resume job could not start: the
 account allows only 60,000 CPU-minutes of running jobs (`docs/notes.md` 2026-12-26 evening). Changed: the resume job
-asks for 40 CPUs / 250 GB / 24 h (only the 40 failed batches rerun, 1 CPU each); checked in the VM. Uncommitted.
-Next (owner): commit, get the change onto the server (git access there: open), rerun
+asks for 40 CPUs / 250 GB / 24 h (only the 40 failed batches rerun, 1 CPU each); checked in the VM. It then ran but
+every batch failed: TOGA2's binary `exon_storage.hdf5` files keep the old server's path, which the restore did not
+replace; fixed by `PREVIOUS_PROJECT_DIR` in `refs.env` (extra container bind; `docs/notes.md` 2026-12-26 evening).
+Uncommitted.
+Next (owner): commit, get the change onto the server (git access there: open), set `PREVIOUS_PROJECT_DIR`, rerun
 `full no_qc,only_s1,resume_toga2_alignment` (dry run: only toga2_nextflow_config, toga2_run, toga2_spliceai_support,
 ncbi_names, all). Mock run on the new server: skipped for now (owner), needed before step 08 there. Ask the server's
 support to raise the CPU-minute limit: the alligator chains (S2, S3; recomputed, proposal: Nextflow's cache is tied
