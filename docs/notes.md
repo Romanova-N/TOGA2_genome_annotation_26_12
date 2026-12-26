@@ -11,6 +11,27 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-26 (evening) — all: new server set up; S1 resume as a smaller job
+- Saved files copied straight from the previous server; `sha256sum -c` OK (8 files); restored in 6 min
+  (`restore_saved_results.sh`, status OK); container images fetched and tested (TOGA2 SIF copied from the Mac VM,
+  both test-data runs OK). `download_data.sh`: all NCBI files skipped as existing (dates kept).
+- BUSCO's data server timed out from both the server and the Mac: the lineage archive `sauropsida_odb10.2024-01-08`
+  was copied from the Mac instead (md5 9cc70aa5... = the md5 recorded when it was downloaded and checked on
+  2026-12-08) and unpacked the way the script does; the script then skipped it.
+- The S1 resume job (256 CPUs x 24 h) waited with `AssocGrpCPURunMinutesLimit`: the account allows 60,000
+  CPU-minutes of running jobs in total, less than one node for 4 h; nothing else of the project was running.
+- Fix (owner agreed): in mode `resume_toga2_alignment` the TOGA2 job asks for 40 CPUs, 250 GB, 24 h (57,600
+  CPU-minutes; `toga2.resume_threads_full`, `resume_mem_gb_full`), with matching Nextflow settings in
+  `06_toga2_nextflow_config/resume/`. Reason: each alignment batch is one script run on 1 CPU and only the 40 failed
+  batches rerun (5 GB and 7 GB classes; ~2 CESAR jobs per failed batch vs ~584 per finished one), so more CPUs
+  would stay idle. Results unchanged; the normal job size stays 256 CPUs / 700 GB.
+- Checked in the VM: dry runs (full: 256 CPUs / 700 GB and the normal settings folder; resume: 40 / 250 GB and
+  `-nc .../resume`); settings files of both sizes; mock resume with the `resume/` settings (2 batches made failed):
+  TOGA2 reran only those and finished, outputs identical to the normal run (`query_genes.tsv`: same lines, other
+  order).
+- Open: the 72 h chain attempts of the alligator (256 CPUs) cannot start under this limit; owner asks the server's
+  support to raise it.
+
 ## 2026-12-26 (afternoon) — all: move to the new server
 - The previous server ends 2026-12-31: its storage is deleted, scratch and home are not moved (the operators' migration
   pages); a service reservation of almost all nodes from 2026-12-27 kept the S1 resume job (pending) from starting.

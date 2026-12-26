@@ -216,7 +216,8 @@ All annotation parameters were TOGA2 defaults [default]. The values in effect, f
 - S1 [TO FILL: if the resume run succeeds]: the first run stopped after 40 of its 540 alignment batches (all
   5 GB and 7 GB jobs) were killed for lack of memory. Only these 40 batches were rerun, with TOGA2's own resume
   (`--resume_from alignment --selected_alignment_batches`) and the same TOGA2 image; the 500 finished batches and
-  all earlier steps were kept, and the run continued from there with the same inputs.
+  all earlier steps were kept, and the run continued from there with the same inputs. The resume ran as a smaller
+  job (40 CPUs, 250 GB; each batch runs on one CPU).
 - Temporary files were written inside the run folder (`--local_tmp`).
 - The CESAR2 source was patched in one place: the buffer for the profile path was enlarged from 256 to 1,024 bytes,
   with bounded writes. Long paths otherwise overflowed it (crashes seen in 2 of 150 jobs during testing). The

@@ -163,6 +163,10 @@ toga2:
     7: 112                        #   themselves; jobs at once: 113, 23, 16, 5, 3 (160 < 256 CPUs). A class not listed
     10: 50                        #   may fill the whole job. (2026-12-26, previous server: 3, 5 and 7 GB classes
     15: 45                        #   each planned for the whole 220 GB job, out of memory)
+  resume_threads_full: 40         # [project] mode resume_toga2_alignment only: a smaller job, as each alignment
+                                  #   batch runs on 1 CPU and only the failed batches rerun (S1: 40); 40 CPUs x 24 h
+                                  #   fits the server account's limit on CPUs x requested minutes of running jobs
+  resume_mem_gb_full: 250         # [project] ... and its memory, GB: the 5 and 7 GB classes (115 + 112) + TOGA2
 
 
 # ==== Step 07: TOGA2 integrate (setting S3 = S1 + S2) =============================================================

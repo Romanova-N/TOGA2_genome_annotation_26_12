@@ -60,12 +60,16 @@ maintenance from 2026-12-27, then its end on 2026-12-31).
 by the owner as tar files with sha256 (S1 TOGA2 folder, S1 chains, SpliceAI, step 04, data/raw, query genome, small
 files) plus the alligator chain run, to the new server's project storage and the Mac. Code moved to the new
 server's settings (partitions, 256 CPUs / 700 GB per node job, 72 h chain attempts, alignment memory per class)
-and `scripts/restore_saved_results.sh` (tested on made-up data in the VM). Uncommitted.
-Next (owner): review, commit, push; on the new server: clone, set up (`docs/server_run_guide.md` section 2), copy
-`toga2.sif` from the Mac, `bash scripts/restore_saved_results.sh <saved folder>`, `scripts/download_data.sh`,
-`scripts/fetch_containers.sh --toga2-sif <toga2.sif>`, mock run, then `full no_qc,only_s1,resume_toga2_alignment`
-(dry run: only toga2_nextflow_config, toga2_run, toga2_spliceai_support, ncbi_names, all). The alligator (S2, S3)
-then without `only_s1`: its chains are recomputed (proposal; Nextflow's cache is tied to the old paths).
+and `scripts/restore_saved_results.sh` (tested on made-up data in the VM), committed (`2e9a5f3`).
+New server set up 2026-12-26 by the owner: saved files checked and restored (OK), images fetched and tested (OK),
+downloads done (BUSCO lineage copied from the Mac: BUSCO's server down). The S1 resume job could not start: the
+account allows only 60,000 CPU-minutes of running jobs (`docs/notes.md` 2026-12-26 evening). Changed: the resume job
+asks for 40 CPUs / 250 GB / 24 h (only the 40 failed batches rerun, 1 CPU each); checked in the VM. Uncommitted.
+Next (owner): commit, get the change onto the server (git access there: open), rerun
+`full no_qc,only_s1,resume_toga2_alignment` (dry run: only toga2_nextflow_config, toga2_run, toga2_spliceai_support,
+ncbi_names, all). Mock run on the new server: skipped for now (owner), needed before step 08 there. Ask the server's
+support to raise the CPU-minute limit: the alligator chains (S2, S3; recomputed, proposal: Nextflow's cache is tied
+to the old paths) need 256-CPU jobs of up to 72 h.
 Then (owner, 2026-12-21):
 1. Let the full run finish with the unpatched TOGA2 image; the UTR patch is not pulled before that.
 2. Analyse the UTRs of the unpatched S1 and S2 runs, above all of genes split across scaffolds.
@@ -166,6 +170,7 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-26 | 06 | Alignment memory in total per class on the full data: 5 GB class 85 GB, 7 GB class 119 GB (17 jobs each); S1 continued with TOGA2's resume of the 40 failed batches, mode `resume_toga2_alignment` (owner, option 1) | each class's Nextflow had the whole 220 GB: ~459 GB planned, OUT_OF_MEMORY at 211 GB; the resume keeps the 500 finished batches; mock: identical outputs (`docs/notes.md` 2026-12-26) |
 | 2026-12-26 | all | Move to the new server (the previous one ends 2026-12-31); S1 results restored and continued (TOGA2 resume of the 40 failed batches, same TOGA2 SIF as before); alligator chains recomputed (owner: move and save; recomputing the alligator: agent proposal, owner to confirm) | saved files checked by sha256; restored without Snakemake records, so file dates decide; restore tested on made-up data (`docs/notes.md` 2026-12-26) |
 | 2026-12-26 | 05–06 | New server settings: partitions `cpu` / `fat`, one node job 256 CPUs / 700 GB, chain attempts 72 h (up to 4), CESAR alignment memory per class 340/115/112/50/45 GB (agent proposal, owner to confirm) | nodes 256 CPUs / ~755 GiB, 3-day limit, no CPU-minute limit on the account; classes run at once, 662 GB together |
+| 2026-12-26 | 06 | Mode `resume_toga2_alignment`: TOGA2 job of 40 CPUs / 250 GB / 24 h with matching Nextflow settings (`06_toga2_nextflow_config/resume/`); normal runs keep 256 / 700 GB (owner) | new server account: 60,000 CPU-minutes of running jobs (256 x 24 h never starts); each alignment batch runs on 1 CPU, only the 40 failed ones rerun; results unchanged |
 | 2026-12-21 | 06 | TOGA2 UTR patch goes into the image only after the full unpatched run is finished and its UTRs are analysed; then TOGA2 is rerun (owner) | shows the size of the problem on the full data and gives a before/after comparison; mock: notebook 11 |
 | 2026-12-09 | 10 | New step 10: final files of every setting with the query's NCBI sequence names (owner asked) | step 04 renames '.' -> '_' for TOGA2 |
 | 2026-12-09 | 06 | TOGA2 image keeps TOGA2's own bigWigToWig (UCSC v489, sha256-checked) with Ubuntu libs + OpenSSL 1.1.1w/libiconv from conda-forge (`ucsc_libs`); `toga2.py spliceai` run without `-nc` | conda's bigWigToWig 482 lacks `-bed`, so TOGA2 silently ran without SpliceAI; `-nc` without exec script runs `nextflow None` (TOGA2 2.0.12 bugs, `docs/notes.md`) |

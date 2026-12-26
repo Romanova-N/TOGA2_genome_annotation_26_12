@@ -15,10 +15,14 @@ if DATASET == "mock":
     TOGA2_THREADS = config["resources"]["local"]["threads"]
     TOGA2_MEM_GB = config["resources"]["local"]["mem_mb"] // 1000
     TOGA2_ALIGNMENT_CLASS_MEM_GB = {}
+    TOGA2_RESUME_THREADS = TOGA2_THREADS
+    TOGA2_RESUME_MEM_GB = TOGA2_MEM_GB
 else:
     TOGA2_THREADS = config["toga2"]["threads_full"]
     TOGA2_MEM_GB = config["toga2"]["mem_gb_full"]
     TOGA2_ALIGNMENT_CLASS_MEM_GB = config["toga2"]["alignment_class_mem_gb_full"]
+    TOGA2_RESUME_THREADS = config["toga2"]["resume_threads_full"]
+    TOGA2_RESUME_MEM_GB = config["toga2"]["resume_mem_gb_full"]
 
 # Mode resume_toga2_alignment: after a TOGA2 run that stopped because some CESAR alignment batches failed, rerun only
 # those batches (TOGA2 lists them in the newest logs/failed_batches_*.tsv of its output folder), keep the finished
@@ -26,7 +30,12 @@ else:
 # Shell globals, not rule params: the next normal run must not count the mode as a change and rerun TOGA2.
 # TOGA2 2.0.12 bug: its resume opens the job list of every memory class, also of classes without jobs (no file
 # written), and stops; an empty file for each missing list adds no jobs (the normal run skips missing lists).
+# The resume job is smaller (toga2.resume_threads_full / resume_mem_gb_full) and uses the Nextflow settings for that
+# size, in the subfolder resume/ of the settings folder.
 if RESUME_TOGA2_ALIGNMENT:
+    TOGA2_RUN_THREADS = TOGA2_RESUME_THREADS
+    TOGA2_RUN_MEM_GB = TOGA2_RESUME_MEM_GB
+    TOGA2_CONFIG_SUBFOLDER = "/resume"
     TOGA2_RESUME_BATCHES = (
         "failed=$(ls -t $out/logs/failed_batches_*.tsv | head -n 1); "
         'batches=$(grep "^ALIGNMENT" $failed | cut -f 2 | sed "s/batch//g") '
@@ -36,6 +45,9 @@ if RESUME_TOGA2_ALIGNMENT:
     )
     TOGA2_RESUME_ARGS = " --resume_from alignment --selected_alignment_batches $batches"
 else:
+    TOGA2_RUN_THREADS = TOGA2_THREADS
+    TOGA2_RUN_MEM_GB = TOGA2_MEM_GB
+    TOGA2_CONFIG_SUBFOLDER = ""
     TOGA2_RESUME_BATCHES = ""
     TOGA2_RESUME_ARGS = ""
 
@@ -49,7 +61,9 @@ rule step06:
 rule toga2_nextflow_config:
     """Nextflow settings for TOGA2's parallel steps (toga2.py run): one file per step, as TOGA2 expects in
     --nextflow_config_dir. Each caps the whole step at the CPUs and memory of the TOGA2 job, except alignment memory
-    classes with their own share (TOGA2 runs the alignment classes at the same time, one Nextflow each)."""
+    classes with their own share (TOGA2 runs the alignment classes at the same time, one Nextflow each).
+    The same files for the smaller job of mode resume_toga2_alignment in the subfolder resume/ (TOGA2 reads only
+    the files it expects by name, so it ignores the subfolder)."""
     output:
         directory(f"{OUT}/06_toga2_nextflow_config"),
     params:
@@ -58,21 +72,26 @@ rule toga2_nextflow_config:
         class_mem=TOGA2_ALIGNMENT_CLASS_MEM_GB,
     run:
         folder = Path(output[0])
-        folder.mkdir(parents=True)
-        # (memory per job: TOGA2's own values, 3 GB for preprocessing/orthology, the bin cap for alignment;
-        #  memory for all jobs of the step together)
-        job_settings = {"preprocessing": (3, TOGA2_MEM_GB), "orthology": (3, TOGA2_MEM_GB)}
-        for b in params.bins:
-            job_settings[f"alignment_{b}"] = (int(b), params.class_mem.get(int(b), TOGA2_MEM_GB))
-        for step, (job_memory, step_memory) in job_settings.items():
-            (folder / f"{step}.config").write_text(
-                "process.executor = 'local'\n"
-                f"process.memory = '{job_memory} GB'\n"
-                "process.cpus = 1\n"
-                f"process.time = '{params.hours}h'\n"
-                f"executor.cpus = {TOGA2_THREADS}\n"
-                f"executor.memory = '{step_memory} GB'\n"
-            )
+        job_sizes = [
+            (folder, TOGA2_THREADS, TOGA2_MEM_GB),
+            (folder / "resume", TOGA2_RESUME_THREADS, TOGA2_RESUME_MEM_GB),
+        ]
+        for subfolder, cpus, memory in job_sizes:
+            subfolder.mkdir(parents=True)
+            # (memory per job: TOGA2's own values, 3 GB for preprocessing/orthology, the bin cap for alignment;
+            #  memory for all jobs of the step together, never more than the TOGA2 job has)
+            job_settings = {"preprocessing": (3, memory), "orthology": (3, memory)}
+            for b in params.bins:
+                job_settings[f"alignment_{b}"] = (int(b), min(params.class_mem.get(int(b), memory), memory))
+            for step, (job_memory, step_memory) in job_settings.items():
+                (subfolder / f"{step}.config").write_text(
+                    "process.executor = 'local'\n"
+                    f"process.memory = '{job_memory} GB'\n"
+                    "process.cpus = 1\n"
+                    f"process.time = '{params.hours}h'\n"
+                    f"executor.cpus = {cpus}\n"
+                    f"executor.memory = '{step_memory} GB'\n"
+                )
 
 
 # TOGA2 container with the TensorFlow threads per SpliceAI job (each job is one Nextflow task). Not a rule param:
@@ -196,9 +215,9 @@ rule toga2_run:
         guard=heavy_guard("toga2_run"),
     log:
         f"{LOGS}/06_{{reference}}_toga2_run.log",
-    threads: TOGA2_THREADS
+    threads: TOGA2_RUN_THREADS
     resources:
-        mem_mb=TOGA2_MEM_GB * 1000,
+        mem_mb=TOGA2_RUN_MEM_GB * 1000,
         runtime=12 * 60 if DATASET == "mock" else 24 * 60,
         slurm_partition=config["server"]["partition_node"],
     shell:
@@ -211,5 +230,5 @@ rule toga2_run:
         " -sai {params.spliceai_folder}"
         " -mcs {params.min_chain_score} -minscore {params.min_orthologous_score}"
         " -b {params.bins} -jb {params.jobs_per_bin} -ml {params.cesar_memory} -max_t {params.hours}"
-        " -c local -nc {params.abs[nextflow_config]}"
+        " -c local -nc {params.abs[nextflow_config]}{TOGA2_CONFIG_SUBFOLDER}"
         " -o {params.folder} -name {params.project} --local_tmp -v{TOGA2_RESUME_ARGS}) > {log} 2>&1"

@@ -22,8 +22,9 @@
 #      bash scripts/run_workflow.sh full no_qc -n        (-n = dry run: only list the jobs)
 #      bash scripts/run_workflow.sh full no_qc,only_s1
 #      bash scripts/run_workflow.sh full no_qc,only_s1,resume_toga2_alignment
-# Runs on Linux with Apptainer: on the Mac inside the Lima VM ('limactl shell apptainer'), on the server after
-# 'module load apptainer'. Tools run in containers (fetch them once: scripts/fetch_containers.sh).
+# Runs on Linux with Apptainer: on the Mac inside the Lima VM ('limactl shell apptainer'), on the server directly
+# (load an Apptainer module first if the server has one). Tools run in containers (fetch them once:
+# scripts/fetch_containers.sh).
 # Profile: workflows/profiles/slurm where SLURM is installed (sbatch found), otherwise workflows/profiles/local;
 # PROFILE=<folder> overrides. Full data without SLURM (the Mac VM) is refused: full runs happen on the server only.
 # On the server, run it inside tmux or screen: Snakemake must keep running while its SLURM jobs run (days).
@@ -32,7 +33,7 @@
 set -euo pipefail
 
 if [[ $# -lt 1 || $1 == -h || $1 == --help ]]; then
-    sed -n '2,30p' "$0"
+    sed -n '2,31p' "$0"
     exit 1
 fi
 dataset=$1

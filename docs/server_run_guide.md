@@ -170,7 +170,10 @@ each class its share of the job's memory, so that together they fit the node.
 
 Some accounts limit the sum of CPUs x requested minutes of all running jobs (SLURM `GrpTRESRunMins`; check with
 `sacctmgr show assoc where account=<account> format=Account,User,GrpTRESRunMins%45`). The previous server had such
-a limit (7-day chain jobs never started, 2026-12-12), hence the short chain attempts used there.
+a limit (7-day chain jobs never started, 2026-12-12), hence the short chain attempts used there. The current
+server's account has one too, lower still (one 256-CPU node fits for less than 4 h; a job over the limit waits with
+`AssocGrpCPURunMinutesLimit` forever): the S1 resume therefore runs as a smaller job (`toga2.resume_threads_full`,
+`resume_mem_gb_full`: 40 CPUs, 250 GB, 24 h), as only the 40 failed alignment batches rerun, on 1 CPU each.
 
 ## 6. Untested
 
