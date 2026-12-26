@@ -85,6 +85,8 @@ Add a mode to leave parts out or to add the optional steps. The default is `all`
 | `no_qc` | leaves out steps 01 and 08 (assembly statistics; BUSCO, OMArk, QC table) |
 | `no_ncbi_naming` | leaves out step 10 (final files with NCBI sequence names) |
 | `no_spliceai_check` | leaves out the SpliceAI checks: the one before TOGA2 (can TOGA2 read the SpliceAI tracks?) and the count after it (how many splice sites have SpliceAI support) |
+| `only_s1` | setting S1 alone (C. siamensis): steps 04–06 and 10 for S1, without the alligator run, S2, S3 and the step 08 table |
+| `resume_toga2_alignment` | after a TOGA2 run stopped because some CESAR alignment batches failed: reruns only those batches (TOGA2's own list), keeps the finished ones, and continues TOGA2 from there. Only for a rerun with the same inputs |
 | `with_fcs` | adds step 02: FCS-GX contamination screen of the query. Report only, nothing is removed. Needs the FCS-GX database and a server node with 512 GiB RAM, also for the mock data |
 | `with_repeat_masking` | adds step 03: RepeatModeler + RepeatMasker for the genomes in `repeat_masking.genomes` (`config/params.yaml`; default: the query). Steps 04–10 then use the new soft-masking. Days on the full data |
 

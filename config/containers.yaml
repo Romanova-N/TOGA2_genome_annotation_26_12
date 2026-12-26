@@ -1,6 +1,6 @@
 # Container images of all tools (Apptainer). scripts/fetch_containers.sh pulls or builds them into the images folder
 # (CONTAINER_IMAGES_DIR in ~/refs.env, default <project>/tools/images) as <name>.sif (Mac VM) or as a sandbox
-# folder <name>/ (PDC Dardel, where SIF files cannot be run). The workflow finds them there by name.
+# folder <name>/ (servers where SIF files cannot be run). The workflow finds them there by name.
 # Images are pinned by digest (sha256): the same bytes on both machines, even if a tag is moved later.
 # All images are linux/amd64; on the Mac they run in the Lima VM through Rosetta.
 

@@ -133,7 +133,8 @@ MAKE_LASTZ_CHAINS_DIR = TOOLS_DIR / f"make_lastz_chains_{CONTAINERS['make_lastz_
 
 
 def container_image(name):
-    """Image of a tool: <images folder>/<name>.sif (Mac VM) or the sandbox folder <images folder>/<name> (Dardel)."""
+    """Image of a tool: <images folder>/<name>.sif, or the sandbox folder <images folder>/<name> where it exists
+    (servers that cannot run SIF files)."""
     sif = IMAGES_DIR / f"{name}.sif"
     sandbox = IMAGES_DIR / name
     if sandbox.is_dir():
@@ -143,7 +144,7 @@ def container_image(name):
 
 def container_binds():
     """Folders the containers must see: the project, the folders of the reference files and databases, and the
-    extra folders in APPTAINER_EXTRA_BINDS (comma-separated; e.g. /cfs/klemming on Dardel). Real paths, because
+    extra folders in APPTAINER_EXTRA_BINDS (comma-separated). Real paths, because
     links that point outside a bound folder are not followed inside a container."""
     folders = [PROJECT_DIR, PROJECT_DIR.resolve()]
     for name in ["FCS_GX_DB_DIR", "BUSCO_DOWNLOADS_DIR", "REPEATMASKER_LIBRARIES_DIR"]:

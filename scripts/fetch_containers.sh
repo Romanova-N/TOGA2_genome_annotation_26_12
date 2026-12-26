@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # Fetch every container image and tool this project needs (config/containers.yaml), then test them.
 # Run once per machine, from the project folder, in the croc_toga2 environment, on Linux with Apptainer
-# (Mac: inside the Lima VM; server: after 'module load PDC/<version> apptainer'):
+# (Mac: inside the Lima VM; server: load the apptainer module first if it has one):
 #     bash scripts/fetch_containers.sh                      Mac VM: SIF files; builds the TOGA2 image
+#     bash scripts/fetch_containers.sh --toga2-sif <toga2.sif>
+#                                                           server: SIF files; the TOGA2 image is copied from the SIF
+#                                                           built in the Mac VM (same build on both machines)
 #     bash scripts/fetch_containers.sh --format sandbox --toga2-sif <toga2.sif>
-#                                                           Dardel: sandbox folders (SIF files cannot run there);
-#                                                           the TOGA2 image is unpacked from a SIF built elsewhere
+#                                                           servers that cannot run SIF files: sandbox folders
 # Options: --only <name>  fetch/test one image (repeatable); --force  fetch again even if present;
 #          --skip-tests   only version checks, not the TOGA2 and make_lastz_chains test data runs.
 # What it does:
 #   1. pulls the pinned images (linux/amd64) into the images folder (CONTAINER_IMAGES_DIR in refs.env,
-#      default tools/images); builds the TOGA2 image from workflows/containers/toga2.def (SIF format only)
+#      default tools/images); builds the TOGA2 image from workflows/containers/toga2.def, or copies/unpacks the
+#      SIF given with --toga2-sif
 #   2. clones the make_lastz_chains pipeline at its tag into tools/
 #   3. checks that every tool starts and records its version; runs the test data of TOGA2 and make_lastz_chains
 # Not a numbered analysis step: it installs software and produces no data. Writes a log and a report to logs/.
@@ -86,7 +89,7 @@ trap 'echo "ERROR: stopped at line $LINENO: $BASH_COMMAND"' ERR
 
 step "settings"
 if ! command -v apptainer > /dev/null; then
-    echo "ERROR: apptainer not found (server: module load PDC/<version> apptainer)"
+    echo "ERROR: apptainer not found (on servers with modules: load the apptainer module first)"
     exit 1
 fi
 command -v python > /dev/null && python -c "import yaml" 2> /dev/null \
@@ -144,15 +147,18 @@ while IFS=$'\t' read -r name source version; do
     fetched="yes"
     if [ "$source" != "${source#build:}" ]; then
         definition="${source#build:}"
-        if [ "$format" = sif ]; then
-            # --fakeroot: build without root rights (works in the Lima VM)
-            apptainer build --fakeroot "$target" "$definition" || fetched="no"
+        if [ -n "$toga2_sif" ] && [ "$format" = sif ]; then
+            # the SIF built elsewhere (Mac VM), so that every machine runs the same TOGA2 build
+            cp "$toga2_sif" "$target" || fetched="no"
+            echo "$name: copied from $toga2_sif, sha256 $(sha256sum "$target" | cut -d ' ' -f 1)"
         elif [ -n "$toga2_sif" ]; then
             apptainer build --sandbox "$target" "$toga2_sif" || fetched="no"
+        elif [ "$format" = sif ]; then
+            # --fakeroot: build without root rights (works in the Lima VM)
+            apptainer build --fakeroot "$target" "$definition" || fetched="no"
         else
             echo "ERROR: $name must be built from $definition, which needs a SIF-capable machine. Build toga2.sif"
-            echo "       on the Mac VM (this script) and copy it here, then rerun with --toga2-sif <file>;"
-            echo "       or build it with PDC's build_container service from $definition."
+            echo "       on the Mac VM (this script) and copy it here, then rerun with --toga2-sif <file>."
             fetched="no"
         fi
     elif [ "$format" = sif ]; then

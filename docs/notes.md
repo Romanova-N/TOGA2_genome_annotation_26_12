@@ -11,6 +11,29 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-26 (afternoon) — all: move to the new server
+- The previous server ends 2026-12-31: its storage is deleted, scratch and home are not moved (the operators' migration
+  pages); a service reservation of almost all nodes from 2026-12-27 kept the S1 resume job (pending) from starting.
+  Job cancelled.
+- Saved by the owner (tar files + sha256, made on the old server's transfer node): S1 TOGA2 folder (65 GB, incl. the
+  500 finished batches), S1 chains (19 GB), SpliceAI tracks, step 04 files, steps 07-08 files, logs, results,
+  Snakemake records, S1 chain settings (05_params.json, 05_nextflow.config: without them the S1 chains would rerun),
+  data/raw and the query genome (original dates). The alligator chain run (484 GB) copied as it is. Not saved: the
+  S1 chain run folder (735 GB; its result is the chain file).
+- New server: nodes 256 CPUs / ~755 GiB (`cpu`), ~3 TB (`fat`), 3-day limit, no CPU-minute limit on the account,
+  Apptainer 1.6.1 built in, SIF files. Settings changed (compute only, results unchanged): partitions, node job
+  256 CPUs / 700 GB, chain attempts 72 h (up to 4), CESAR alignment memory per class 340/115/112/50/45 GB (all
+  classes, 662 GB together). The TOGA2 image is the SIF built in the Mac VM (sha256 91063f82...), copied, not rebuilt,
+  so the resumed S1 batches run the same build (`fetch_containers.sh --toga2-sif` now copies it).
+- New `scripts/restore_saved_results.sh`: checks sha256, unpacks with the original dates and without
+  `.snakemake/metadata` (Snakemake 9 counts a file without record as unchanged in code, params and inputs: read in
+  its persistence code), leaves out TOGA2's Nextflow settings (rebuilt), puts the query genome in place, and replaces
+  the old project path in the S1 TOGA2 job files. Tested in the VM on made-up data (tools/tests/restore_2026-12-26):
+  dates kept, records and settings left out, path replaced in the job files only, files made here kept, second run
+  refused. Dry runs with the new settings (mock: three modes; full: heavy jobs 700 GB in `cpu`, chains 4,320 min).
+- Alligator chains: proposed to recompute (Nextflow's cache of finished tasks is tied to the old absolute paths).
+  Not checked: everything on the new server itself.
+
 ## 2026-12-26 — step 06: TOGA2 S1 out of memory in alignment; resume of the failed batches
 - Full, S1: chains done (215,725,467 chains, none dropped by the score-1000 filter). TOGA2 started 2026-12-25 11:58
   and failed 2026-12-26 03:51 (SLURM: OUT_OF_MEMORY, peak 211 GB of 220 GB, "82 oom_kill events"). 40 of 540

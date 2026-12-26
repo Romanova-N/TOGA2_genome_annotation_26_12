@@ -1,4 +1,4 @@
-# Running the workflow: Mac VM (mock data) and server (PDC Dardel)
+# Running the workflow: Mac VM (mock data) and server
 
 For the project owner. Every tool of steps 02–08 runs in an Apptainer container (`config/containers.yaml`).
 The Mac runs the workflow inside a Linux VM; the server runs it with SLURM. Status of each check:
@@ -40,18 +40,28 @@ From a Mac terminal without entering the VM (`.bashrc` is not read then, so give
 
 The VM budget is 10 CPUs / 24 GB (`config/params.yaml`, `resources.local`). Full data is refused in the VM.
 
-## 2. Server: one-time setup (Dardel)
+## 2. Server: one-time setup
+
+The server (since 2026-12-26) has Apptainer built in (no module), internet on the login nodes, and a small home
+folder (30 GiB, 500,000 files): put Miniforge, the databases and the images on the project storage. Site details
+(paths, account): `docs/compute_resources.private.md`.
 
 ```bash
+cd <project storage>/<personal folder>
 git clone <repository> && cd TOGA2_genome_annotation_26_12_containers
-module load PDC/<version> apptainer          # needed in every session (also inside tmux)
+# once: Miniforge on the project storage, then the main environment
+curl -L -o miniforge.sh https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
+bash miniforge.sh -b -p <project storage>/<personal folder>/miniforge3
+<project storage>/<personal folder>/miniforge3/bin/mamba shell init -s bash && exec bash
 mamba env create -f environment.yml && mamba activate croc_toga2
 # ~/refs.env (see config/refs.example.env): CRHOM_GENOME_FA, BUSCO_DOWNLOADS_DIR, OMAMER_DB, FCS_GX_DB_DIR,
-# CONTAINER_IMAGES_DIR (on /cfs/klemming, ~15 GB), APPTAINER_EXTRA_BINDS=/cfs/klemming, SLURM_ACCOUNT
+# CONTAINER_IMAGES_DIR (on the project storage, ~15 GB), SLURM_ACCOUNT
 bash scripts/download_data.sh                # references, comparison annotations, BUSCO lineage, LUCA.h5
-# images: Dardel cannot run SIF files, only sandbox folders. Copy toga2.sif built on the Mac VM, then:
-bash scripts/fetch_containers.sh --format sandbox --toga2-sif <copied toga2.sif>
+# images: SIF files; the TOGA2 image is the toga2.sif built in the Mac VM (copied here), not rebuilt
+bash scripts/fetch_containers.sh --toga2-sif <copied toga2.sif>
 ```
+
+On a server that cannot run SIF files (the previous one): `--format sandbox --toga2-sif <copied toga2.sif>`.
 
 Also needed once:
 
@@ -61,17 +71,31 @@ Also needed once:
   Rerunning resumes and checks the files.
 - **NCBI taxonomy for OMArk**: rule `omark_taxonomy` downloads it once (needs internet where it runs). If compute
   nodes have no internet, run the mock step 08 first from a node that has it.
-- **SLURM settings** (to confirm for Dardel): partitions in `config/params.yaml` (`server`, `chains.partition_mock` / `partition_full`)
-  and `workflows/profiles/slurm/config.yaml`; `slurm_account` there if Snakemake cannot find the account itself.
+- **SLURM settings**: partitions in `config/params.yaml` (`server`, `chains.partition_mock` / `partition_full`)
+  and `workflows/profiles/slurm/config.yaml`; the account comes from `SLURM_ACCOUNT` in `~/refs.env`.
+
+### Moving to a new server: saved results
+
+Results saved on the previous server (tar files, the S1 chain file and `sha256.txt`; what was saved:
+`docs/notes.md` 2026-12-26) are restored into a fresh clone, after `~/refs.env` is set and before
+`scripts/download_data.sh` (which then skips the restored downloads):
+
+```bash
+bash scripts/restore_saved_results.sh <folder with the saved files>
+```
+
+It unpacks with the original file dates and without Snakemake's records (`.snakemake/metadata`), so Snakemake
+decides by file dates alone and reruns nothing that was finished; it rebuilds TOGA2's Nextflow settings for this
+server and points TOGA2's S1 job files to the new folder (report in `logs/restore_saved_results_*_report.md`).
 
 ## 3. Mock run on the server first
 
-Checks the setup end to end in a few hours. Run inside `tmux`: Snakemake must keep running while the SLURM jobs
-run. Run it from the scratch copy of the project, not from project storage (file limit).
+Checks the setup end to end in a few hours. Run inside `tmux` on a login node: Snakemake must keep running while
+the SLURM jobs run.
 
 ```bash
 tmux new -s croc
-module load PDC/<version> apptainer && mamba activate croc_toga2
+mamba activate croc_toga2
 bash scripts/run_workflow.sh mock
 ```
 
@@ -93,7 +117,7 @@ also runs the earlier steps it needs):
 | Order | Command | Heavy jobs (asks first) | Rough need (full data) |
 |---|---|---|---|
 | 1 | `bash scripts/run_workflow.sh full step01` | – | minutes |
-| 2 | `bash scripts/run_workflow.sh full step05` | LASTZ chains ×2 | one whole-node job per reference, 12 h attempts; 1–4 days |
+| 2 | `bash scripts/run_workflow.sh full step05` | LASTZ chains ×2 | one whole-node job per reference, attempts of up to 72 h; 1–4 days |
 | 3 | `bash scripts/run_workflow.sh full step06` | SpliceAI, TOGA2 run ×2 | one whole-node job each; ≤ 24 h each |
 | 4 | `bash scripts/run_workflow.sh full step07` | – | < 1 h |
 | 5 | `bash scripts/run_workflow.sh full step08` | – | hours (BUSCO genome mode longest) |
@@ -109,8 +133,9 @@ TOGA2 runs).
 ### Interruptions
 
 Rerun the same command. make_lastz_chains continues where it stopped (Nextflow `-resume`); other interrupted jobs
-start again from their beginning. A chain job that reaches its 12 h limit is resubmitted by Snakemake itself
-(`chains.retries_full`) and continues the same way.
+start again from their beginning. A chain job that reaches its time limit (`chains.runtime_h_full`) is resubmitted
+by Snakemake itself (`chains.retries_full`) and continues the same way. TOGA2 runs that stopped because some
+alignment batches failed: mode `resume_toga2_alignment` reruns only those batches (README.md).
 
 ### Where results appear
 
@@ -131,22 +156,24 @@ their tasks inside their one job (Nextflow's local executor); chain tasks ask 1�
 | Rule | CPUs | Memory | Time limit (full) | Partition |
 |---|---|---|---|---|
 | fcs_gx | 48 | 512 GiB | 8 h | `server.partition_memory` |
-| toga2_spliceai, toga2_run | 128 (`toga2.threads_full`) | 220 GB (`toga2.mem_gb_full`) | 24 h | `server.partition_node` |
-| make_lastz_chains (one job per reference) | 128 (`chains.threads_full`) | 220 GB (`chains.mem_gb_full`) | 12 h per attempt, up to 20 attempts | `chains.partition_full` |
+| toga2_spliceai, toga2_run | 256 (`toga2.threads_full`) | 700 GB (`toga2.mem_gb_full`) | 24 h | `server.partition_node` |
+| make_lastz_chains (one job per reference) | 256 (`chains.threads_full`) | 700 GB (`chains.mem_gb_full`) | 72 h per attempt, up to 4 attempts | `chains.partition_full` |
 | toga2_prepare_input | 8 | 64 GB (mock 8 GB) | 4 h | profile default |
 | busco_proteins / busco_genome | 8 | 8 / 16 GB | 12 h / 3 days | profile default |
 | omark | 8 | 20 GB | 12 h | profile default |
 | others | 1 | 4–8 GB | 2 h | profile default |
 
-`busco_genome` asks for 3 days, within the limit of the profile's default partition (7 days).
+`busco_genome` asks for 3 days, the partitions' time limit.
 
-The project account limits the sum of CPUs x requested minutes of all its running jobs (SLURM
-`GrpTRESRunMins`; `sacctmgr show assoc where account=<account> format=Account,User,GrpTRESRunMins%45`). A whole
-node counts with all its hardware threads (256), so time limits are kept short: 7-day chain jobs never started
-(2026-12-12), the two TOGA2 runs (24 h each) run one after the other.
+TOGA2 aligns its CESAR memory classes at the same time, one Nextflow each: `toga2.alignment_class_mem_gb_full` gives
+each class its share of the job's memory, so that together they fit the node.
+
+Some accounts limit the sum of CPUs x requested minutes of all running jobs (SLURM `GrpTRESRunMins`; check with
+`sacctmgr show assoc where account=<account> format=Account,User,GrpTRESRunMins%45`). The previous server had such
+a limit (7-day chain jobs never started, 2026-12-12), hence the short chain attempts used there.
 
 ## 6. Untested
 
-- Everything on Dardel (SLURM profile, sandbox images, partitions, account).
+- Everything on the current server (SLURM profile, SIF images, partitions, account, restore script on real data).
 - FCS-GX itself and its database download (Linux-only, needs the database).
 - The `y` answer of `scripts/run_workflow.sh` (the agent's sandbox has no terminal).

@@ -21,11 +21,12 @@ resources:
     threads: 10                   # [project] CPU threads for all local jobs together
     mem_mb: 24000                 # [project] RAM for all local jobs together, MB
 
-# Server (PDC Dardel) SLURM partitions used by the heavy rules (to confirm with the PDC documentation)
+# Server SLURM partitions used by the heavy rules (server since 2026-12-26: nodes of 256 CPUs / ~755 GiB in 'cpu',
+# ~3 TB in 'fat'; time limit 3 days; jobs smaller than a node share nodes)
 server:
-  partition_node: main            # [project] TOGA2 / SpliceAI: one whole node each (local Nextflow executor
+  partition_node: cpu             # [project] TOGA2 / SpliceAI: one whole node each (local Nextflow executor
                                   #   inside the container)
-  partition_memory: memory        # [project] FCS-GX (mode with_fcs): node with >= 512 GiB RAM
+  partition_memory: fat           # [project] FCS-GX (mode with_fcs): node with >= 512 GiB RAM
 
 
 # ==== Step 00: mock (test) dataset ================================================================================
@@ -72,17 +73,16 @@ chains:
   # One job per reference: the pipeline runs all its tasks inside it with Nextflow's local executor (server: one
   # SLURM job; its own SLURM mode queues ~1,000 jobs per reference, above the server's job limit). Mock: the local
   # budget (resources.local). [project]
-  partition_mock: shared          # [project] server partition, mock: jobs smaller than a node
-  partition_full: main            # [project] server partition, full: one whole node
-  threads_full: 128               # [project] CPUs of the full-data job (one node)
-  mem_gb_full: 220                # [project] memory of the full-data job, GB (as toga2.mem_gb_full)
+  partition_mock: cpu             # [project] server partition, mock: jobs smaller than a node
+  partition_full: cpu             # [project] server partition, full: one whole node
+  threads_full: 256               # [project] CPUs of the full-data job (one node)
+  mem_gb_full: 700                # [project] memory of the full-data job, GB (as toga2.mem_gb_full; node ~755 GiB)
   runtime_h_mock: 4               # [project] time limit of the mock job, hours
-  runtime_h_full: 13.5            # [project] time limit of one full-data attempt, hours. Short on purpose: the
-                                  #   project's limit on CPUs x requested minutes of running jobs (432,000) fits both
-                                  #   references at once only at <= ~14 h each (2026-12-12: 7-day jobs never started);
-                                  #   13.5 h, not 12: four waves of gap filling (~3.1 h each) fit into one attempt
+  runtime_h_full: 72              # [project] time limit of one full-data attempt, hours: the partition's limit.
+                                  #   (The previous server limited CPUs x requested minutes of running jobs, so
+                                  #   attempts were 13.5 h there; the current account shows no such limit.)
   retries_mock: 0                 # [project] new attempts after a failed or timed-out job
-  retries_full: 20                #   each attempt continues with the finished tasks (-resume); 20 x 13.5 h = 11 days
+  retries_full: 3                 #   each attempt continues with the finished tasks (-resume); 4 x 72 h = 12 days
   # Upper limits per pipeline task (Nextflow resourceLimits): larger requests, also retries with more memory, are
   # lowered to these, so that every task fits into the job above. The pipeline asks 24-80 GB per task; mock tasks
   # are tiny, so the mock limit lets several run at once. [project]
@@ -125,7 +125,7 @@ chains:
     skip_clean_chain: true        # chain cleaning (chainc) off [custom] (owner 2026-12-24); false = on [default].
                                   #   Step 05 then applies the pipeline's final min_chain_score filter itself.
                                   #   Full data: chainc ran out of memory in a 220 GB job (input 19 GB compressed).
-                                  #   To turn it on: a 2 TB node, partition_full: memory, mem_gb_full: 1700 (untested)
+                                  #   To turn it on: a 2 TB node, partition_full: fat, mem_gb_full: 2900 (untested)
 
 
 # ==== Step 06: SpliceAI splice-site predictions for the query (toga2.py spliceai) =================================
@@ -155,14 +155,14 @@ toga2:
   jobs_per_bin: "500,20,20,10,5"  # [default] parallel jobs per memory class
   cesar_memory_limit_gb: 15       # [default] projections needing more memory are skipped, GB
   max_parallel_time_h: 24         # [default] time limit per parallel job, hours
-  threads_full: 128               # [project] server: one TOGA2 / SpliceAI job = one whole node (Dardel: 128 cores;
-                                  #   to confirm)
-  mem_gb_full: 220                # [project] ... and its memory, GB (Dardel main nodes: 256 GB, ~227 GB usable;
-                                  #   to confirm)
+  threads_full: 256               # [project] server: one TOGA2 / SpliceAI job = one whole node (256 CPUs)
+  mem_gb_full: 700                # [project] ... and its memory, GB (node ~755 GiB)
   alignment_class_mem_gb_full:    # [project] server: memory for all CESAR alignment jobs of one memory class
-    5: 85                         #   together, GB: 17 jobs of 5 GB and 17 of 7 GB at once. TOGA2 runs the classes at
-    7: 119                        #   the same time, one Nextflow each; a class not listed may fill the whole job
-                                  #   (2026-12-26: 3, 5 and 7 GB classes each planned for 220 GB, out of memory)
+    3: 340                        #   together, GB. TOGA2 runs the classes at the same time, one Nextflow each, so
+    5: 115                        #   together they must fit the job: 662 of 700 GB, the rest for TOGA2 and Nextflow
+    7: 112                        #   themselves; jobs at once: 113, 23, 16, 5, 3 (160 < 256 CPUs). A class not listed
+    10: 50                        #   may fill the whole job. (2026-12-26, previous server: 3, 5 and 7 GB classes
+    15: 45                        #   each planned for the whole 220 GB job, out of memory)
 
 
 # ==== Step 07: TOGA2 integrate (setting S3 = S1 + S2) =============================================================

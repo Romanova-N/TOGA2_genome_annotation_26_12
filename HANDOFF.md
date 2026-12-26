@@ -54,13 +54,18 @@ Owner's test of chainc alone on a 2 TB node submitted (pending). Chain cleaning 
 table); new mode `only_s1` (tested in the VM).
 Restarted with `full no_qc,only_s1` (`ce90e80`): S1 chains done 2026-12-25; TOGA2 S1 failed 2026-12-26 out of
 memory in the alignment step, 40 of 540 batches (all 5 and 7 GB jobs) unfinished (`docs/notes.md` 2026-12-26).
-Changed (uncommitted): memory per alignment class (`toga2.alignment_class_mem_gb_full`) and mode
-`resume_toga2_alignment` (reruns only TOGA2's listed failed batches; tested on the mock in the VM).
-Next (owner): review, commit, push, pull on the server, then `bash scripts/run_workflow.sh full
-no_qc,only_s1,resume_toga2_alignment`. The dry run should list only toga2_nextflow_config, toga2_run, the SpliceAI
-support count, ncbi_names and all; stop if chains or SpliceAI appear. After it finishes, run without the resume mode
-(nothing of S1 should rerun). The alligator (S2, S3) continues later without `only_s1`, also without chain
-cleaning, after the open question on the 3 GB class below.
+Mode `resume_toga2_alignment` added and tested on the mock; its server job could not start (the old server's
+maintenance from 2026-12-27, then its end on 2026-12-31).
+**Server change (2026-12-26):** the previous server and its storage end on 2026-12-31 (scratch not moved). Saved
+by the owner as tar files with sha256 (S1 TOGA2 folder, S1 chains, SpliceAI, step 04, data/raw, query genome, small
+files) plus the alligator chain run, to the new server's project storage and the Mac. Code moved to the new
+server's settings (partitions, 256 CPUs / 700 GB per node job, 72 h chain attempts, alignment memory per class)
+and `scripts/restore_saved_results.sh` (tested on made-up data in the VM). Uncommitted.
+Next (owner): review, commit, push; on the new server: clone, set up (`docs/server_run_guide.md` section 2), copy
+`toga2.sif` from the Mac, `bash scripts/restore_saved_results.sh <saved folder>`, `scripts/download_data.sh`,
+`scripts/fetch_containers.sh --toga2-sif <toga2.sif>`, mock run, then `full no_qc,only_s1,resume_toga2_alignment`
+(dry run: only toga2_nextflow_config, toga2_run, toga2_spliceai_support, ncbi_names, all). The alligator (S2, S3)
+then without `only_s1`: its chains are recomputed (proposal; Nextflow's cache is tied to the old paths).
 Then (owner, 2026-12-21):
 1. Let the full run finish with the unpatched TOGA2 image; the UTR patch is not pulled before that.
 2. Analyse the UTRs of the unpatched S1 and S2 runs, above all of genes split across scaffolds.
@@ -159,6 +164,8 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-24 | 05 | Chain cleaning (chainc) off, `skip_clean_chain: true`; gap-filled chains filtered at score 1000 by step 05 instead (owner) | chainc killed 10x (out of memory) in a 220 GB job, input 19 GB compressed; the 2 TB test had not started; a [custom] deviation (`docs/notes.md` 2026-12-24). Owner's 2 TB test result still useful for a report to the developers (issue #124) |
 | 2026-12-24 | 05–06 | Mode `only_s1`: S1 alone first, the alligator later (owner) | the two references share the project's CPU-minute limit; S1 gets TOGA2 sooner |
 | 2026-12-26 | 06 | Alignment memory in total per class on the full data: 5 GB class 85 GB, 7 GB class 119 GB (17 jobs each); S1 continued with TOGA2's resume of the 40 failed batches, mode `resume_toga2_alignment` (owner, option 1) | each class's Nextflow had the whole 220 GB: ~459 GB planned, OUT_OF_MEMORY at 211 GB; the resume keeps the 500 finished batches; mock: identical outputs (`docs/notes.md` 2026-12-26) |
+| 2026-12-26 | all | Move to the new server (the previous one ends 2026-12-31); S1 results restored and continued (TOGA2 resume of the 40 failed batches, same TOGA2 SIF as before); alligator chains recomputed (owner: move and save; recomputing the alligator: agent proposal, owner to confirm) | saved files checked by sha256; restored without Snakemake records, so file dates decide; restore tested on made-up data (`docs/notes.md` 2026-12-26) |
+| 2026-12-26 | 05–06 | New server settings: partitions `cpu` / `fat`, one node job 256 CPUs / 700 GB, chain attempts 72 h (up to 4), CESAR alignment memory per class 340/115/112/50/45 GB (agent proposal, owner to confirm) | nodes 256 CPUs / ~755 GiB, 3-day limit, no CPU-minute limit on the account; classes run at once, 662 GB together |
 | 2026-12-21 | 06 | TOGA2 UTR patch goes into the image only after the full unpatched run is finished and its UTRs are analysed; then TOGA2 is rerun (owner) | shows the size of the problem on the full data and gives a before/after comparison; mock: notebook 11 |
 | 2026-12-09 | 10 | New step 10: final files of every setting with the query's NCBI sequence names (owner asked) | step 04 renames '.' -> '_' for TOGA2 |
 | 2026-12-09 | 06 | TOGA2 image keeps TOGA2's own bigWigToWig (UCSC v489, sha256-checked) with Ubuntu libs + OpenSSL 1.1.1w/libiconv from conda-forge (`ucsc_libs`); `toga2.py spliceai` run without `-nc` | conda's bigWigToWig 482 lacks `-bed`, so TOGA2 silently ran without SpliceAI; `-nc` without exec script runs `nextflow None` (TOGA2 2.0.12 bugs, `docs/notes.md`) |
@@ -191,10 +198,8 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 Undecided points. Agents flag these; they don't resolve them. Each question stands on its own: the choice,
 why it matters, the options and their effect, and a recommendation.
 
-- TOGA2 image for Dardel: build on the Mac VM and copy the SIF (proposal), or PDC's `build_container` service?
-- TOGA2 alignment memory for S2 (and any full rerun): TOGA2 starts all memory classes at once, one Nextflow each;
-  only the 5 and 7 GB classes have their own total (85 + 119 GB), the 3 GB class may still use the whole 220 GB.
-  With all classes running together (as in the failed S1 run) the job is again oversubscribed. Options: split the
-  220 GB between all classes (e.g. 3 GB: 90, 5 GB: 45, 7 GB: 63 = 30, 9 and 9 jobs at once; slower alignment,
-  no failures), or keep the split and resume failed batches when needed.
-  Recommendation: a full split, sized from the S1 job numbers (73/20/20 jobs at once).
+- Chain cleaning for the alligator: its chains are recomputed on the new server, which has ~3 TB nodes (`fat`), so
+  chainCleaner (off since 2026-12-24 because it ran out of memory in 220 GB) could be tried again. Effect: S2 chains
+  cleaned, S1 not (S1 and S2 then differ in one step), unless S1 is also cleaned from its saved chains (rerun of
+  S1 TOGA2). Options: keep it off for both (consistent, as now), or turn it on for both (S1 TOGA2 rerun, ~1 day).
+  Recommendation: keep it off for both for now; report the memory problem to the developers (issue #124).

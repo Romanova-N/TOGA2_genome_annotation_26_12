@@ -71,7 +71,7 @@ if [[ $(uname) == Darwin ]]; then
     exit 1
 fi
 if ! command -v apptainer > /dev/null; then
-    echo "apptainer not found (server: module load PDC/<version> apptainer)." >&2
+    echo "apptainer not found (on servers with modules: load the apptainer module first)." >&2
     exit 1
 fi
 if [[ $dataset == full ]] && ! command -v sbatch > /dev/null; then
@@ -109,7 +109,7 @@ describe() {
         repeatmodeler) echo "RepeatModeler: 32 CPUs, 64-128 GB, 2-5 days" ;;
         repeatmasker) echo "RepeatMasker: 32 CPUs, 16-32 GB, 0.5-1 day" ;;
         toga2_spliceai) echo "SpliceAI (TOGA2): one whole-node SLURM job (500 chunks x 4 GB inside), up to 24 h" ;;
-        make_lastz_chains) echo "LASTZ chains: one whole-node SLURM job per reference, 13.5 h attempts resubmitted until done, 1-4 days" ;;
+        make_lastz_chains) echo "LASTZ chains: one whole-node SLURM job per reference, attempts resubmitted until done, 1-4 days" ;;
         toga2_run) echo "TOGA2 run: one whole-node SLURM job per reference, up to 24 h" ;;
         *) echo "$1" ;;
     esac
