@@ -11,6 +11,20 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-26 (night) — steps 06, 10: S1 finished on the new server
+- `full no_qc,only_s1,resume_toga2_alignment` with `PREVIOUS_PROJECT_DIR` set (`724c1bd`): one 40-CPU job, ~15:50–18:50,
+  Snakemake 5 of 5 jobs done. All 40 rerun batches finished (40 new `.ok` markers; batch531 aligned TTN and KMT2C),
+  then TOGA2's orthology steps (graph-based, then fine resolution with the `resume/` settings) and the final files.
+- Step 10 report OK: every file round-trip identical; BigBed annotation + decorator rebuilt
+  (`data/processed/full/10_S1_ncbi_names`). TOGA2's own summary: `<run>/summary.txt` (not copied here: unpublished).
+- SpliceAI used: 49% of acceptors and 46% of donors with a probability > 0 (mock: 87%). The table counts every
+  projection's exons, also lost and missing ones (mock: missing exons 0%, FI exons 99.6%); breakdown by TOGA2 class
+  asked from the owner before reading anything into the lower share.
+- TOGA2 2.0.12 summary bug (for the developers' report): at the reference-gene level of the loss summary the
+  percentages are divided by the number of projections, and "reference genes considered present / lost" print
+  transcript counts and the projection remainder; the class counts themselves add up to the classified genes.
+- `PREVIOUS_PROJECT_DIR` no longer needed (only the alignment resume read the old path).
+
 ## 2026-12-26 (evening) — all: new server set up; S1 resume as a smaller job
 - Saved files copied straight from the previous server; `sha256sum -c` OK (8 files); restored in 6 min
   (`restore_saved_results.sh`, status OK); container images fetched and tested (TOGA2 SIF copied from the Mac VM,

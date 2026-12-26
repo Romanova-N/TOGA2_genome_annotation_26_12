@@ -66,13 +66,13 @@ downloads done (BUSCO lineage copied from the Mac: BUSCO's server down). The S1 
 account allows only 60,000 CPU-minutes of running jobs (`docs/notes.md` 2026-12-26 evening). Changed: the resume job
 asks for 40 CPUs / 250 GB / 24 h (only the 40 failed batches rerun, 1 CPU each); checked in the VM. It then ran but
 every batch failed: TOGA2's binary `exon_storage.hdf5` files keep the old server's path, which the restore did not
-replace; fixed by `PREVIOUS_PROJECT_DIR` in `refs.env` (extra container bind; `docs/notes.md` 2026-12-26 evening).
-Uncommitted.
-Next (owner): commit, get the change onto the server (git access there: open), set `PREVIOUS_PROJECT_DIR`, rerun
-`full no_qc,only_s1,resume_toga2_alignment` (dry run: only toga2_nextflow_config, toga2_run, toga2_spliceai_support,
-ncbi_names, all). Mock run on the new server: skipped for now (owner), needed before step 08 there. Ask the server's
-support to raise the CPU-minute limit: the alligator chains (S2, S3; recomputed, proposal: Nextflow's cache is tied
-to the old paths) need 256-CPU jobs of up to 72 h.
+replace; fixed by `PREVIOUS_PROJECT_DIR` in `refs.env` (extra container bind; `724c1bd`).
+**S1 finished 2026-12-26** (steps 06 and 10, unpatched TOGA2 image): all 40 batches rerun, step 10 round-trip OK,
+SpliceAI used (49% / 46% of all splice sites with a probability; breakdown by class pending; `docs/notes.md`
+2026-12-26 night). `PREVIOUS_PROJECT_DIR` can be removed from `refs.env`.
+Next (owner): S1 UTR analysis (plan step 2 below). Mock run on the new server: skipped for now (owner), needed
+before step 08 there. Ask the server's support to raise the CPU-minute limit: the alligator chains (S2, S3;
+recomputed, proposal: Nextflow's cache is tied to the old paths) need 256-CPU jobs of up to 72 h.
 Then (owner, 2026-12-21):
 1. Let the full run finish with the unpatched TOGA2 image; the UTR patch is not pulled before that.
 2. Analyse the UTRs of the unpatched S1 and S2 runs, above all of genes split across scaffolds.
@@ -94,11 +94,11 @@ all via Snakemake, every tool in an Apptainer container. Status below: in this (
 | 03 | `workflows/rules/03_repeat_masking.smk` | optional, mode `with_repeat_masking`; not used here: no re-masking | – | steps 04-10 then use the new masking |
 | 04 | `workflows/rules/04_prepare_references.smk` | done, VM | 2026-12-11 (mock) | renamed 2bit copies + `toga2.py prepare-input` |
 | 05 | `workflows/rules/05_lastz_chains.smk` | done, VM | 2026-12-09 (mock) | make_lastz_chains v3.1.7, 21 min per reference (conda project v2.0.9: ~9 h) |
-| 06 | `workflows/rules/06_toga2.smk` | done, VM | 2026-12-11 (mock) | SpliceAI + track check + 2 TOGA2 runs + SpliceAI-use check; S1 = C. siamensis run, S2 = alligator run |
+| 06 | `workflows/rules/06_toga2.smk` | done, VM; S1 done on the server (unpatched image) | 2026-12-26 (full, S1) | SpliceAI + track check + 2 TOGA2 runs + SpliceAI-use check; S1 = C. siamensis run, S2 = alligator run |
 | 07 | `workflows/rules/07_toga2_integrate.smk` | done, VM | 2026-12-11 (mock) | `toga2.py integrate` = S3 (called S2 until 2026-12-11); input = each run's BED with UTRs (since 2026-12-11) |
 | 08 | `workflows/rules/08_annotation_qc.smk` | done, VM | 2026-12-11 (mock) | BUSCO (proteins + genome), OMArk, TOGA2 classes, gene structure; table `results/tables/<ds>/08_annotation_qc.tsv` |
 | 09 | `notebooks/09_summary.ipynb` | done, VM (fresh kernel, 6 s; HTML exported) | 2026-12-11 (mock) | table + 6 figures in `results/figures/<ds>/` |
-| 10 | `workflows/rules/10_ncbi_names.smk` | done, VM | 2026-12-11 (mock) | S1/S2/S3 BED, GTF, pseudogenes, mutations, BigBed with NCBI sequence names; round-trip checked |
+| 10 | `workflows/rules/10_ncbi_names.smk` | done, VM; S1 done on the server | 2026-12-26 (full, S1) | S1/S2/S3 BED, GTF, pseudogenes, mutations, BigBed with NCBI sequence names; round-trip checked |
 | 11 | `notebooks/11_utr_fix.ipynb`, `scripts/11_build_utr_projector.sh`, `scripts/11_run_toga2_patched.sh` | done, VM (mock only) | 2026-12-21 (mock) | check of the TOGA2 patch `workflows/containers/toga2_utr_fragments.patch` (UTRs of genes split across scaffolds); NOT yet in the TOGA2 image or the workflow |
 
 ## Decisions and evidence
