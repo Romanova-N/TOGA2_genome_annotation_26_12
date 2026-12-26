@@ -11,6 +11,27 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-27 — step 05: alligator chains restart at gap filling; chain cleaning stays off
+- Decision (owner): chain cleaning stays off for both references, so S1 and S2 are processed alike; a later full
+  rerun with cleaning stays possible (the results without it are kept). Agent's note: BUSCO measures completeness of
+  conserved genes, so a good BUSCO score does not show that cleaning would change little; the reason that holds is
+  the consistency of S1 and S2.
+- The alligator run of the previous server stopped in gap filling (about 714 of 1,000 tasks by 2026-12-24, an
+  expected count, not counted); its finished tasks cannot be reused (Nextflow's records hold the old paths). Its
+  merged chains (after repeat removal, before gap filling; 19 GB) survived in the copied `work/` folder; the
+  published bundle files are links to the old paths.
+- New setting `chains.restart_from_merged_<dataset>` (full: the alligator): the pipeline's own checkpoint
+  (`from: fill_chains`) starts at gap filling from `<interim>/05_<reference>_merged_chains/<names>.all.chain.gz`.
+  The same subworkflow as in a full run, same parameters.
+- Chain job sized to the account's 60,000 CPU-minutes (CPUs x time limit of running jobs): 128 CPUs x 7.5 h
+  (57,600), 500 GB, up to 8 attempts (was 256 CPUs x 72 h, which never starts). Gap filling ~185 min per task, so
+  2 waves (256 tasks) per attempt, ~4 attempts for 1,000 tasks plus scoring (rough estimate).
+- Checked in the VM (tools/tests/fill_restart_2026-12-27): pipeline restarted from the mock alligator's merged
+  chains: LASTZ and chain building skipped, 2,004 tasks OK, gap-filled chains identical to the mock run (md5,
+  7,011 chains). Dry runs: the setting adds the merged file as input and stops with a missing-input message without
+  it; mock with `--rerun-triggers mtime`: nothing to do. With Snakemake's default triggers the rule change reruns
+  the chains of both references: on the server always use `--rerun-triggers mtime` and check the job list.
+
 ## 2026-12-27 — step 08: S1 QC, 6 of 8 OMArk jobs failed (taxonomy database missing on the new server)
 - `full only_s1 --rerun-triggers mtime` (2026-12-26 20:53–21:44): BUSCO (8 protein jobs + genome mode, the genome
   job ~50 min at 96 GB), step 01, step 10 and OMArk for S1 and C. porosus OK; OMArk failed for the other 6

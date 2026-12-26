@@ -151,7 +151,12 @@ example parameter file:
 break chains, e.g. to paralogs or pseudogenes. On these data it ran out of memory in a 220 GB job (input: gap-filled
 chains, 19 GB compressed), so it was skipped (`skip_clean_chain`). The gap-filled chains were then filtered at a
 minimum chain score of 1000 with the pipeline's own final command (`chaintools filter`, also in the make_lastz_chains
-image), which it skips together with cleaning. The filtered chains were used as TOGA2 input.
+image), which it skips together with cleaning. The filtered chains were used as TOGA2 input. Cleaning was
+skipped for both references, so S1 and S2 had the same chain processing.
+
+The alligator run was continued after a change of server from its merged chains before gap filling (the
+pipeline's `fill_chains` checkpoint), with the same parameters; on the mock data this gives identical gap-filled
+chains.
 
 Compute settings only [custom]: the pipeline ran with Nextflow's local executor inside one job per reference, and
 the memory and time requested per task were changed so that the tasks fill the node: LASTZ 1.6 GB and 10 h

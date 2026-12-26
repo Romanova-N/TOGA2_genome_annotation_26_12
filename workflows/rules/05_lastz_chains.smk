@@ -10,6 +10,7 @@
 # (chains.runtime_h_full) that Snakemake resubmits after a timeout (chains.retries_full), because the server limits
 # CPUs x requested time of all running jobs of the project. Memory and time of some tasks are set in
 # chains.task_resources (compute only: the pipeline's requests let only 9 LASTZ tasks run at once on a node).
+# A reference listed in chains.restart_from_merged_<dataset> starts at gap filling from saved merged chains.
 
 if DATASET == "mock":
     CHAINS_THREADS = config["resources"]["local"]["threads"]
@@ -27,6 +28,13 @@ localrules:
 def chain_label(genome_id):
     """Short name without dots for make_lastz_chains file names."""
     return genome_id.replace(".", "_")
+
+
+def merged_chains_input(reference):
+    """Saved merged chains to start gap filling from (chains.restart_from_merged_<dataset>), or [] for a normal run."""
+    if reference not in config["chains"][f"restart_from_merged_{DATASET}"]:
+        return []
+    return f"{OUT}/05_{reference}_merged_chains/{chain_label(reference)}.{chain_label(QUERY)}.all.chain.gz"
 
 
 # Chain cleaning (chainc) can be switched off: chains.pipeline_parameters.skip_clean_chain. The pipeline then stops
@@ -57,6 +65,7 @@ rule make_lastz_chains_settings:
     input:
         target=f"{OUT}/04_{{reference}}.2bit",
         query=f"{OUT}/04_{QUERY}.2bit",
+        merged=lambda wildcards: merged_chains_input(wildcards.reference),
     output:
         params=f"{OUT}/05_{{reference}}_chains/05_params.json",
         nextflow_config=f"{OUT}/05_{{reference}}_chains/05_nextflow.config",
@@ -78,6 +87,11 @@ rule make_lastz_chains_settings:
             "outdir": str(folder / "results"),
             "use_container": True,
         } | settings["pipeline_parameters"]
+        # restart at gap filling from saved merged chains: the pipeline's own checkpoint (skips LASTZ and chaining)
+        merged = merged_chains_input(wildcards.reference)
+        if merged:
+            pipeline_params["from"] = "fill_chains"
+            pipeline_params["merged_chain_path"] = str(Path(merged).resolve())
         Path(output.params).write_text(json.dumps(pipeline_params, indent=2) + "\n")
 
         # Requests above these limits are lowered to them (Nextflow resourceLimits), including retries with more

@@ -95,7 +95,12 @@ small jobs); UTR patch and summary-bug fix built into the TOGA2 image (+ `-k` as
 no longer used, for the owner to approve (the move from the previous server stays recorded in `docs/notes.md`);
 SpliceAI check per TOGA2 class; lock file committed; a run-script option that only lists jobs; a CPU-minute check
 against the account limit. Then S2 and S3.
-Ask the server's support to raise the CPU-minute limit (S2 needs 256-CPU jobs of up to 72 h).
+Ask the server's support to raise the CPU-minute limit (TOGA2 S2 needs a 256-CPU job; at 60,000 CPU-minutes such a
+job may ask for at most 3.9 h).
+S2 started 2026-12-27 with the alligator chains only (`full step05 --rerun-triggers mtime`): restart at gap filling
+from the previous server's merged chains (`chains.restart_from_merged_full`), 128 CPUs x 7.5 h attempts; the dry
+run must not list the S1 chains. TOGA2 S2 waits for the patched image and the other changes of the plan above.
+Uncommitted.
 
 ## Analysis steps
 
@@ -192,6 +197,8 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-26 | 06 | Mode `resume_toga2_alignment`: TOGA2 job of 40 CPUs / 250 GB / 24 h with matching Nextflow settings (`06_toga2_nextflow_config/resume/`); normal runs keep 256 / 700 GB (owner) | new server account: 60,000 CPU-minutes of running jobs (256 x 24 h never starts); each alignment batch runs on 1 CPU, only the 40 failed ones rerun; results unchanged |
 | 2026-12-26 | 08/11 | S1: UTR patch applied to the finished run's BED with UTRs and GTF by rerunning TOGA2's UTR step (patched) and GTF conversion (`scripts/11_patch_utrs.py`); UCSC BigBed files stay unpatched; then QC of S1 alone (mode `only_s1` now includes step 08). S2/S3 later, with the patched image and `-k` (owner) | TOGA2 removed `tmp/`, so `--resume_from finalize` fails (mock test); a full rerun needs 256-CPU jobs (account limit); checks: unpatched programs reproduce TOGA2's files, coding unchanged (mock) |
 | 2026-12-27 | 11 | UTRs added ONLY to the pieces of genes split across scaffolds; every other projection keeps TOGA2's line, also where the patched program's minus-strand fix (patch item 2) would change it (owner; confirmed after the explanation: keep it so). The image patch for S2/S3 follows the same rule (item 2 only for split pieces) | server: the patched program changed ordinary minus-strand projections too (all item 2: only one terminal exon present, UTR only gained, coding unchanged) |
+| 2026-12-27 | 05 | Chain cleaning stays off for both references; a full rerun with cleaning may follow later, keeping the results without it (owner) | S1 and S2 processed alike; the new server's ~3 TB nodes would make cleaning possible, untested |
+| 2026-12-27 | 05 | Alligator chains restarted at gap filling from the previous server's merged chains (`chains.restart_from_merged_full`); chain job 128 CPUs x 7.5 h, 500 GB, up to 8 attempts (owner asked for a setup that runs here) | the old run's finished tasks are tied to the old paths; account limit 60,000 CPU-minutes; mock: identical gap-filled chains (`docs/notes.md` 2026-12-27) |
 | 2026-12-13 | 08 | ~~Skip BUSCO genome mode (owner)~~ superseded 2026-12-26; never implemented or recorded until 2026-12-26 | previous server counted memory as CPUs (0.93 GB per CPU): 64 GB x 24 h next to whole-node chain jobs |
 | 2026-12-26 | 08 | BUSCO genome mode kept; BUSCO memory on the full data: proteins 32 GB (was 8), genome mode 96 GB (was 16) and 24 h (was 3 days); mock unchanged (owner) | all 7 RefSeq protein-mode jobs killed at 8 GB (2026-12-13); no whole-node jobs run now; 24 h fits the CPU-minute limit even if memory counts as CPUs; compute only |
 | 2026-12-21 | 06 | ~~TOGA2 UTR patch goes into the image only after the full unpatched run is finished and its UTRs are analysed; then TOGA2 is rerun (owner)~~ superseded 2026-12-26 for S1 | shows the size of the problem on the full data and gives a before/after comparison; mock: notebook 11 |
@@ -226,8 +233,4 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 Undecided points. Agents flag these; they don't resolve them. Each question stands on its own: the choice,
 why it matters, the options and their effect, and a recommendation.
 
-- Chain cleaning for the alligator: its chains are recomputed on the new server, which has ~3 TB nodes (`fat`), so
-  chainCleaner (off since 2026-12-24 because it ran out of memory in 220 GB) could be tried again. Effect: S2 chains
-  cleaned, S1 not (S1 and S2 then differ in one step), unless S1 is also cleaned from its saved chains (rerun of
-  S1 TOGA2). Options: keep it off for both (consistent, as now), or turn it on for both (S1 TOGA2 rerun, ~1 day).
-  Recommendation: keep it off for both for now; report the memory problem to the developers (issue #124).
+- None at the moment.

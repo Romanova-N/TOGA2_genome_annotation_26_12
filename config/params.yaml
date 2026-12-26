@@ -74,15 +74,23 @@ chains:
   # SLURM job; its own SLURM mode queues ~1,000 jobs per reference, above the server's job limit). Mock: the local
   # budget (resources.local). [project]
   partition_mock: cpu             # [project] server partition, mock: jobs smaller than a node
-  partition_full: cpu             # [project] server partition, full: one whole node
-  threads_full: 256               # [project] CPUs of the full-data job (one node)
-  mem_gb_full: 700                # [project] memory of the full-data job, GB (as toga2.mem_gb_full; node ~755 GiB)
+  partition_full: cpu             # [project] server partition, full: half a node
+  # The account allows 60,000 CPU-minutes (CPUs x time limit) of running jobs; 128 x 450 = 57,600. Gap filling:
+  # ~185 min per task on 1 CPU, so 2 waves (256 tasks) per attempt (owner 2026-12-27; was 256 CPUs x 72 h).
+  threads_full: 128               # [project] CPUs of the full-data job
+  mem_gb_full: 500                # [project] memory of the full-data job, GB (128 gap-filling tasks x 1.6 GB +
+                                  #   scoring tasks of 8 GB); memory does not count against the CPU-minute limit
   runtime_h_mock: 4               # [project] time limit of the mock job, hours
-  runtime_h_full: 72              # [project] time limit of one full-data attempt, hours: the partition's limit.
-                                  #   (The previous server limited CPUs x requested minutes of running jobs, so
-                                  #   attempts were 13.5 h there; the current account shows no such limit.)
+  runtime_h_full: 7.5             # [project] time limit of one full-data attempt, hours
   retries_mock: 0                 # [project] new attempts after a failed or timed-out job
-  retries_full: 3                 #   each attempt continues with the finished tasks (-resume); 4 x 72 h = 12 days
+  retries_full: 7                 #   each attempt continues with the finished tasks (-resume); 8 x 7.5 h = 60 h
+  # Start at gap filling from saved merged chains (pipeline option from: fill_chains), skipping LASTZ and chain
+  # building; same parameters, so the same chains. Expected file: <interim>/05_<reference>_merged_chains/
+  # <reference>.<query>.all.chain.gz (names without dots). Alligator: the merged chains of the previous server's
+  # run, which stopped in gap filling (its finished tasks cannot be reused: Nextflow's records hold the old paths;
+  # owner 2026-12-27). [project]
+  restart_from_merged_mock: []
+  restart_from_merged_full: [amis_rAllMis1]
   # Upper limits per pipeline task (Nextflow resourceLimits): larger requests, also retries with more memory, are
   # lowered to these, so that every task fits into the job above. The pipeline asks 24-80 GB per task; mock tasks
   # are tiny, so the mock limit lets several run at once. [project]
@@ -125,7 +133,8 @@ chains:
     skip_clean_chain: true        # chain cleaning (chainc) off [custom] (owner 2026-12-24); false = on [default].
                                   #   Step 05 then applies the pipeline's final min_chain_score filter itself.
                                   #   Full data: chainc ran out of memory in a 220 GB job (input 19 GB compressed).
-                                  #   To turn it on: a 2 TB node, partition_full: fat, mem_gb_full: 2900 (untested)
+                                  #   Kept off for both references, so S1 and S2 match; a later full rerun with
+                                  #   cleaning is possible (owner 2026-12-27)
 
 
 # ==== Step 06: SpliceAI splice-site predictions for the query (toga2.py spliceai) =================================
