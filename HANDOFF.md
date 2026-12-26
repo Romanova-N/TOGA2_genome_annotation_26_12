@@ -87,7 +87,9 @@ data raised (decision table). TOGA2 problems found so far: `docs/toga2_issues.md
 S1 QC (`full only_s1`): its dry run listed `toga2_run` again (the TOGA2 command differs from the resume run's, a
 Snakemake code-change trigger); run it with `--rerun-triggers mtime` (file dates only) after a dry run.
 Ran 2026-12-26: all done except 6 of 8 OMArk jobs (the new server's home folder had no OMArk taxonomy database, so
-the jobs built it at once and broke each other; `docs/notes.md` 2026-12-27); rerun pending, the database now exists.
+the jobs built it at once and broke each other; `docs/notes.md` 2026-12-27); rerun done, QC table written.
+Notebook 09 run on the full data 2026-12-26 by setting `DATASET = "full"` in the notebook on the server (section 8
+fails: no S3 yet); a command-line dataset choice and an S3 skip are proposed, not made.
 After S1 (plan approved by the owner, 2026-12-26): one file for all SLURM settings (with retries at more memory for
 small jobs); UTR patch and summary-bug fix built into the TOGA2 image (+ `-k` as a setting); a removal list of code
 no longer used, for the owner to approve (the move from the previous server stays recorded in `docs/notes.md`);

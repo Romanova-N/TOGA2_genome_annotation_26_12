@@ -23,6 +23,11 @@ Format:
   folder, here the project folder; failed jobs leave them there.
 - Next: check the database, remove the leftovers, rerun (only the 6 OMArk jobs and the QC table). Proposed for the
   cleanup round: rule `omark` stops at once with a clear message when the database is missing.
+- Rerun done; notebook 09 run on the full data (owner set `DATASET = "full"` in the notebook; section 8 fails without
+  S3, expected). Values in `results/tables/full/08_annotation_qc.tsv` and `09_summary_table.tsv` (not in git).
+- Correction (agent): BUSCO genome mode of the assembly is a reference point, not an upper bound; S1 proteome mode
+  scores higher, e.g. genes split across scaffolds that TOGA2 joins. Wording in notebook 09, methods and project
+  context still says "upper bound" (change proposed).
 
 ## 2026-12-27 — step 11: UTRs only for split genes
 - Step 11 rerun (250 GB) not applied: 4 checks passed (TOGA2's files reproduced, same projections, coding identical),
