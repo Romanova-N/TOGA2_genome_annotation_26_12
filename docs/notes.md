@@ -15,6 +15,13 @@ Format:
 - Step 11 job for S1 (4 CPUs / 64 GB) killed by SLURM after 2.7 min (OUT_OF_MEMORY, oom_kill) in the first UTR step
   (original program); nothing applied. The UTR program reads the 19 GB (compressed) chain file; mock: 54 MB peak for
   0.5 MB of chains. Rerun with 250 GB, the memory of the TOGA2 job in which TOGA2 ran this step.
+- Owner approved the plan after S1 and suggestions a–d (summary in HANDOFF); keep the record of the move from the
+  previous server in these notes. Step 11 rerun with 250 GB started.
+- Found in the session history: on 2026-12-13 (previous server) all 7 BUSCO protein-mode jobs of the RefSeq
+  proteomes were killed out of memory at 8 GB (gene model 13at8457), the rest of that QC run was cancelled, and the
+  owner decided to skip BUSCO genome mode (that server counted memory as CPUs, next to whole-node chain jobs). The
+  removal was never done or recorded. Now (owner): genome mode kept; full data: proteins 32 GB, genome mode 96 GB
+  and 24 h (was 3 days, so it starts even if memory counts as CPUs here). Compute only.
 - The error message hid the cause (no error output from a killed process): it now gives the exit code and the end of
   both outputs (checked in the VM).
 

@@ -183,11 +183,12 @@ their tasks inside their one job (Nextflow's local executor); chain tasks ask 1â
 | toga2_spliceai, toga2_run | 256 (`toga2.threads_full`) | 700 GB (`toga2.mem_gb_full`) | 24 h | `server.partition_node` |
 | make_lastz_chains (one job per reference) | 256 (`chains.threads_full`) | 700 GB (`chains.mem_gb_full`) | 72 h per attempt, up to 4 attempts | `chains.partition_full` |
 | toga2_prepare_input | 8 | 64 GB (mock 8 GB) | 4 h | profile default |
-| busco_proteins / busco_genome | 8 | 8 / 16 GB | 12 h / 3 days | profile default |
+| busco_proteins / busco_genome | 8 | 32 / 96 GB (mock 8 / 16 GB) | 12 h / 24 h | profile default |
 | omark | 8 | 20 GB | 12 h | profile default |
 | others | 1 | 4â€“8 GB | 2 h | profile default |
 
-`busco_genome` asks for 3 days, the partitions' time limit.
+BUSCO protein mode was killed at 8 GB on the full proteomes; genome mode's memory is not measured. `busco_genome`
+asks for 24 h, so that it fits the account's CPU-minute limit even if the server counts memory as CPUs.
 
 TOGA2 aligns its CESAR memory classes at the same time, one Nextflow each: `toga2.alignment_class_mem_gb_full` gives
 each class its share of the job's memory, so that together they fit the node.

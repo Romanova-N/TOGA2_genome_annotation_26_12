@@ -80,7 +80,13 @@ rerun safe; step 10 picks it up). Mode `only_s1` now includes step 08 (S1 + 7 Re
 Uncommitted.
 Next (owner): commit; on the server `git pull`, copy `data/interim/mock/11_utr_fix/utr_projector_patched` from the
 Mac, run step 11 for S1 (`docs/server_run_guide.md`, "Step 11"), then `full only_s1` (step 10 rebuilt + QC; its job
-list must not contain `toga2_run`). Before step 08: mock run on the new server (owner); BUSCO memory (open question).
+list must not contain `toga2_run`). No mock run on the new server (owner, 2026-12-26). Step 11 rerun with 250 GB (64 GB: out of memory, nothing
+applied); BUSCO memory on the full data raised (decision table).
+After S1 (plan approved by the owner, 2026-12-26): one file for all SLURM settings (with retries at more memory for
+small jobs); UTR patch and summary-bug fix built into the TOGA2 image (+ `-k` as a setting); a removal list of code
+no longer used, for the owner to approve (the move from the previous server stays recorded in `docs/notes.md`);
+SpliceAI check per TOGA2 class; lock file committed; a run-script option that only lists jobs; a CPU-minute check
+against the account limit. Then S2 and S3.
 Ask the server's support to raise the CPU-minute limit (S2 needs 256-CPU jobs of up to 72 h).
 
 ## Analysis steps
@@ -177,6 +183,8 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-26 | 05–06 | New server settings: partitions `cpu` / `fat`, one node job 256 CPUs / 700 GB, chain attempts 72 h (up to 4), CESAR alignment memory per class 340/115/112/50/45 GB (agent proposal, owner to confirm) | nodes 256 CPUs / ~755 GiB, 3-day limit, no CPU-minute limit on the account; classes run at once, 662 GB together |
 | 2026-12-26 | 06 | Mode `resume_toga2_alignment`: TOGA2 job of 40 CPUs / 250 GB / 24 h with matching Nextflow settings (`06_toga2_nextflow_config/resume/`); normal runs keep 256 / 700 GB (owner) | new server account: 60,000 CPU-minutes of running jobs (256 x 24 h never starts); each alignment batch runs on 1 CPU, only the 40 failed ones rerun; results unchanged |
 | 2026-12-26 | 08/11 | S1: UTR patch applied to the finished run's BED with UTRs and GTF by rerunning TOGA2's UTR step (patched) and GTF conversion (`scripts/11_patch_utrs.py`); UCSC BigBed files stay unpatched; then QC of S1 alone (mode `only_s1` now includes step 08). S2/S3 later, with the patched image and `-k` (owner) | TOGA2 removed `tmp/`, so `--resume_from finalize` fails (mock test); a full rerun needs 256-CPU jobs (account limit); checks: unpatched programs reproduce TOGA2's files, coding unchanged (mock) |
+| 2026-12-13 | 08 | ~~Skip BUSCO genome mode (owner)~~ superseded 2026-12-26; never implemented or recorded until 2026-12-26 | previous server counted memory as CPUs (0.93 GB per CPU): 64 GB x 24 h next to whole-node chain jobs |
+| 2026-12-26 | 08 | BUSCO genome mode kept; BUSCO memory on the full data: proteins 32 GB (was 8), genome mode 96 GB (was 16) and 24 h (was 3 days); mock unchanged (owner) | all 7 RefSeq protein-mode jobs killed at 8 GB (2026-12-13); no whole-node jobs run now; 24 h fits the CPU-minute limit even if memory counts as CPUs; compute only |
 | 2026-12-21 | 06 | ~~TOGA2 UTR patch goes into the image only after the full unpatched run is finished and its UTRs are analysed; then TOGA2 is rerun (owner)~~ superseded 2026-12-26 for S1 | shows the size of the problem on the full data and gives a before/after comparison; mock: notebook 11 |
 | 2026-12-09 | 10 | New step 10: final files of every setting with the query's NCBI sequence names (owner asked) | step 04 renames '.' -> '_' for TOGA2 |
 | 2026-12-09 | 06 | TOGA2 image keeps TOGA2's own bigWigToWig (UCSC v489, sha256-checked) with Ubuntu libs + OpenSSL 1.1.1w/libiconv from conda-forge (`ucsc_libs`); `toga2.py spliceai` run without `-nc` | conda's bigWigToWig 482 lacks `-bed`, so TOGA2 silently ran without SpliceAI; `-nc` without exec script runs `nextflow None` (TOGA2 2.0.12 bugs, `docs/notes.md`) |
@@ -214,9 +222,3 @@ why it matters, the options and their effect, and a recommendation.
   cleaned, S1 not (S1 and S2 then differ in one step), unless S1 is also cleaned from its saved chains (rerun of
   S1 TOGA2). Options: keep it off for both (consistent, as now), or turn it on for both (S1 TOGA2 rerun, ~1 day).
   Recommendation: keep it off for both for now; report the memory problem to the developers (issue #124).
-- BUSCO memory on the full data: `busco_proteins` asks SLURM for 8 GB and `busco_genome` (genome mode on the query
-  assembly) for 16 GB, while `docs/resources.md` estimates 16 and 64 GB (estimates, not measured); HANDOFF noted
-  earlier that BUSCO proteins need more than 8 GB. A job above its request is killed (no automatic retry; the next run
-  of the workflow command starts it again). Effect:
-  compute only, results unchanged. Options: keep (risk of a killed job) or raise to 16 / 64 GB (~2x / 4x the request,
-  still within the account limit). Recommendation: raise before the S1 QC run.

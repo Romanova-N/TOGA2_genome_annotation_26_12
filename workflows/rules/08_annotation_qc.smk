@@ -88,7 +88,8 @@ rule busco_proteins:
         f"{LOGS}/08_{{annotation}}_busco_proteins.log",
     threads: 8
     resources:
-        mem_mb=8000,
+        # full data: all 7 RefSeq proteome jobs were killed at 8 GB (2026-12-13, one large BUSCO gene model)
+        mem_mb=8000 if DATASET == "mock" else 32000,
         runtime=60 if DATASET == "mock" else 12 * 60,
     shell:
         # --opt-out-run-stats: BUSCO 6 otherwise sends anonymous usage statistics to its developers at the end
@@ -111,8 +112,10 @@ rule busco_genome:
         f"{LOGS}/08_{QUERY}_busco_genome.log",
     threads: 8
     resources:
-        mem_mb=16000,
-        runtime=4 * 60 if DATASET == "mock" else 3 * 24 * 60,
+        # full data: memory not measured; 24 h (estimate: hours) so the job also fits the account's CPU-minute
+        # limit if the server counts memory as CPUs
+        mem_mb=16000 if DATASET == "mock" else 96000,
+        runtime=4 * 60 if DATASET == "mock" else 24 * 60,
     shell:
         # BUSCO reads plain FASTA only: a .gz input is unpacked into the output folder first
         "mkdir -p {params.out_path}; input={input};"
