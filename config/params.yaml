@@ -159,6 +159,10 @@ toga2:
                                   #   to confirm)
   mem_gb_full: 220                # [project] ... and its memory, GB (Dardel main nodes: 256 GB, ~227 GB usable;
                                   #   to confirm)
+  alignment_class_mem_gb_full:    # [project] server: memory for all CESAR alignment jobs of one memory class
+    5: 85                         #   together, GB: 17 jobs of 5 GB and 17 of 7 GB at once. TOGA2 runs the classes at
+    7: 119                        #   the same time, one Nextflow each; a class not listed may fill the whole job
+                                  #   (2026-12-26: 3, 5 and 7 GB classes each planned for 220 GB, out of memory)
 
 
 # ==== Step 07: TOGA2 integrate (setting S3 = S1 + S2) =============================================================

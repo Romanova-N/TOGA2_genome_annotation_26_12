@@ -209,6 +209,13 @@ All annotation parameters were TOGA2 defaults [default]. The values in effect, f
 
 - TOGA2's parallel steps ran with Nextflow's local executor inside the container: one compute node per TOGA2
   run, [TO FILL: CPUs / memory of the server node].
+- TOGA2 aligns each CESAR2 memory class (3, 5, 7, ... GB per job) with its own Nextflow, all at the same time.
+  The 5 GB and 7 GB classes were each limited to 85 and 119 GB in total (17 jobs at once), so that all classes
+  together fit the node's memory [TO FILL: limit of the 3 GB class, decided after S1].
+- S1 [TO FILL: if the resume run succeeds]: the first run stopped after 40 of its 540 alignment batches (all
+  5 GB and 7 GB jobs) were killed for lack of memory. Only these 40 batches were rerun, with TOGA2's own resume
+  (`--resume_from alignment --selected_alignment_batches`); the 500 finished batches and all earlier steps were
+  kept, and the run continued from there with the same inputs.
 - Temporary files were written inside the run folder (`--local_tmp`).
 - The CESAR2 source was patched in one place: the buffer for the profile path was enlarged from 256 to 1,024 bytes,
   with bounded writes. Long paths otherwise overflowed it (crashes seen in 2 of 150 jobs during testing). The

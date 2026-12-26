@@ -47,7 +47,18 @@ LOGS = f"logs/{DATASET}"
 #   with_repeat_masking adds step 03: RepeatModeler + RepeatMasker for the genomes in repeat_masking.genomes
 #                       (config/params.yaml); steps 04-10 then use the newly soft-masked FASTA of those genomes.
 #                       Decide beforehand with the masking check of step 01 (target step01).
-MODES = ["all", "no_qc", "no_ncbi_naming", "no_spliceai_check", "only_s1", "with_fcs", "with_repeat_masking"]
+#   resume_toga2_alignment  after a TOGA2 run stopped by failed CESAR alignment batches: rerun only those batches,
+#                       keep the finished ones, and continue TOGA2 from there (same inputs only; see 06_toga2.smk)
+MODES = [
+    "all",
+    "no_qc",
+    "no_ncbi_naming",
+    "no_spliceai_check",
+    "only_s1",
+    "with_fcs",
+    "with_repeat_masking",
+    "resume_toga2_alignment",
+]
 MODE = [mode for mode in str(config.get("mode", "all")).split(",") if mode]
 if not MODE or any(mode not in MODES for mode in MODE):
     raise ValueError(f"mode must be one of {', '.join(MODES)} (several joined by commas), not {config['mode']}")
@@ -57,6 +68,7 @@ SKIP_SPLICEAI_CHECK = "no_spliceai_check" in MODE
 ONLY_S1 = "only_s1" in MODE
 WITH_FCS = "with_fcs" in MODE
 WITH_REPEAT_MASKING = "with_repeat_masking" in MODE
+RESUME_TOGA2_ALIGNMENT = "resume_toga2_alignment" in MODE
 # The check before TOGA2 is an input of the TOGA2 runs, so it is not removed (Snakemake would then rerun TOGA2 when
 # the mode changes): with no_spliceai_check it only writes "not checked". A shell global, not a rule param, for the
 # same reason: a changed param would rerun the check and, after it, TOGA2.

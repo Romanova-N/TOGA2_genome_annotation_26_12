@@ -52,9 +52,15 @@ in gap filling (330 of 1,000 tasks), both chain jobs waiting in the queue; gap f
 (input 19 GB compressed; `docs/notes.md` 2026-12-24); alligator at ~714 of 1,000 gap-filling tasks after today.
 Owner's test of chainc alone on a 2 TB node submitted (pending). Chain cleaning switched off (owner, decision
 table); new mode `only_s1` (tested in the VM).
-Next (owner, 2026-12-24): stop Snakemake, commit + push + pull, restart with
-`bash scripts/run_workflow.sh full no_qc,only_s1`. The alligator (S2, S3) continues later without `only_s1`,
-also without chain cleaning (same chain settings for both references).
+Restarted with `full no_qc,only_s1` (`ce90e80`): S1 chains done 2026-12-25; TOGA2 S1 failed 2026-12-26 out of
+memory in the alignment step, 40 of 540 batches (all 5 and 7 GB jobs) unfinished (`docs/notes.md` 2026-12-26).
+Changed (uncommitted): memory per alignment class (`toga2.alignment_class_mem_gb_full`) and mode
+`resume_toga2_alignment` (reruns only TOGA2's listed failed batches; tested on the mock in the VM).
+Next (owner): review, commit, push, pull on the server, then `bash scripts/run_workflow.sh full
+no_qc,only_s1,resume_toga2_alignment`. The dry run should list only toga2_nextflow_config, toga2_run, the SpliceAI
+support count, ncbi_names and all; stop if chains or SpliceAI appear. After it finishes, run without the resume mode
+(nothing of S1 should rerun). The alligator (S2, S3) continues later without `only_s1`, also without chain
+cleaning, after the open question on the 3 GB class below.
 Then (owner, 2026-12-21):
 1. Let the full run finish with the unpatched TOGA2 image; the UTR patch is not pulled before that.
 2. Analyse the UTRs of the unpatched S1 and S2 runs, above all of genes split across scaffolds.
@@ -152,6 +158,7 @@ Setting names in this table follow the 2026-12-11 renaming: the integrated annot
 | 2026-12-23 | 05 | Gap filling 1.6 GB per task (was 2 GB) and 13.5 h attempts (was 12 h) (owner) | full, both references: peak 1.1 GB (trace rounds to 0.1 GB), 1 CPU, ~185 min per task; 330 -> 512 tasks per attempt; resume checked on the mock (`docs/notes.md` 2026-12-23) |
 | 2026-12-24 | 05 | Chain cleaning (chainc) off, `skip_clean_chain: true`; gap-filled chains filtered at score 1000 by step 05 instead (owner) | chainc killed 10x (out of memory) in a 220 GB job, input 19 GB compressed; the 2 TB test had not started; a [custom] deviation (`docs/notes.md` 2026-12-24). Owner's 2 TB test result still useful for a report to the developers (issue #124) |
 | 2026-12-24 | 05–06 | Mode `only_s1`: S1 alone first, the alligator later (owner) | the two references share the project's CPU-minute limit; S1 gets TOGA2 sooner |
+| 2026-12-26 | 06 | Alignment memory in total per class on the full data: 5 GB class 85 GB, 7 GB class 119 GB (17 jobs each); S1 continued with TOGA2's resume of the 40 failed batches, mode `resume_toga2_alignment` (owner, option 1) | each class's Nextflow had the whole 220 GB: ~459 GB planned, OUT_OF_MEMORY at 211 GB; the resume keeps the 500 finished batches; mock: identical outputs (`docs/notes.md` 2026-12-26) |
 | 2026-12-21 | 06 | TOGA2 UTR patch goes into the image only after the full unpatched run is finished and its UTRs are analysed; then TOGA2 is rerun (owner) | shows the size of the problem on the full data and gives a before/after comparison; mock: notebook 11 |
 | 2026-12-09 | 10 | New step 10: final files of every setting with the query's NCBI sequence names (owner asked) | step 04 renames '.' -> '_' for TOGA2 |
 | 2026-12-09 | 06 | TOGA2 image keeps TOGA2's own bigWigToWig (UCSC v489, sha256-checked) with Ubuntu libs + OpenSSL 1.1.1w/libiconv from conda-forge (`ucsc_libs`); `toga2.py spliceai` run without `-nc` | conda's bigWigToWig 482 lacks `-bed`, so TOGA2 silently ran without SpliceAI; `-nc` without exec script runs `nextflow None` (TOGA2 2.0.12 bugs, `docs/notes.md`) |
@@ -185,3 +192,9 @@ Undecided points. Agents flag these; they don't resolve them. Each question stan
 why it matters, the options and their effect, and a recommendation.
 
 - TOGA2 image for Dardel: build on the Mac VM and copy the SIF (proposal), or PDC's `build_container` service?
+- TOGA2 alignment memory for S2 (and any full rerun): TOGA2 starts all memory classes at once, one Nextflow each;
+  only the 5 and 7 GB classes have their own total (85 + 119 GB), the 3 GB class may still use the whole 220 GB.
+  With all classes running together (as in the failed S1 run) the job is again oversubscribed. Options: split the
+  220 GB between all classes (e.g. 3 GB: 90, 5 GB: 45, 7 GB: 63 = 30, 9 and 9 jobs at once; slower alignment,
+  no failures), or keep the split and resume failed batches when needed.
+  Recommendation: a full split, sized from the S1 job numbers (73/20/20 jobs at once).

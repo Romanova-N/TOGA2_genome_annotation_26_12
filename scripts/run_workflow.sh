@@ -14,12 +14,14 @@
 #   only_s1              only setting S1 (C. siamensis): no alligator run, no S2/S3, no step 08 QC table
 #   with_fcs             adds step 02, FCS-GX contamination screen (report only; server with 512 GiB RAM)
 #   with_repeat_masking  adds step 03, RepeatModeler + RepeatMasker; steps 04-10 then use the new masking
+#   resume_toga2_alignment  after TOGA2 stopped on failed alignment batches: rerun only those (same inputs only)
 #   several modes joined by commas, e.g. no_qc,no_ncbi_naming or with_fcs,with_repeat_masking
 #   advanced: a single step (step01 ... step10, step08_comparisons) or an output file instead of a mode
 #   (step01 alone = the masking check to decide on with_repeat_masking)
 # e.g. bash scripts/run_workflow.sh mock
 #      bash scripts/run_workflow.sh full no_qc -n        (-n = dry run: only list the jobs)
 #      bash scripts/run_workflow.sh full no_qc,only_s1
+#      bash scripts/run_workflow.sh full no_qc,only_s1,resume_toga2_alignment
 # Runs on Linux with Apptainer: on the Mac inside the Lima VM ('limactl shell apptainer'), on the server after
 # 'module load apptainer'. Tools run in containers (fetch them once: scripts/fetch_containers.sh).
 # Profile: workflows/profiles/slurm where SLURM is installed (sbatch found), otherwise workflows/profiles/local;
@@ -30,7 +32,7 @@
 set -euo pipefail
 
 if [[ $# -lt 1 || $1 == -h || $1 == --help ]]; then
-    sed -n '2,28p' "$0"
+    sed -n '2,30p' "$0"
     exit 1
 fi
 dataset=$1
@@ -50,10 +52,12 @@ fi
 # same list as MODES in workflows/Snakefile (checked here too: Snakemake's own message is hidden in the dry run)
 for part in ${mode//,/ }; do
     case $part in
-        all | no_qc | no_ncbi_naming | no_spliceai_check | only_s1 | with_fcs | with_repeat_masking) ;;
+        all | no_qc | no_ncbi_naming | no_spliceai_check | only_s1 | with_fcs | with_repeat_masking | \
+            resume_toga2_alignment) ;;
         *)
             echo "Unknown mode '$part': use all, no_qc, no_ncbi_naming, no_spliceai_check, only_s1, with_fcs," \
-                "with_repeat_masking (several joined by commas), or a single step such as step06." >&2
+                "with_repeat_masking, resume_toga2_alignment (several joined by commas), or a single step such as" \
+                "step06." >&2
             exit 1
             ;;
     esac

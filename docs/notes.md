@@ -11,6 +11,31 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-26 — step 06: TOGA2 S1 out of memory in alignment; resume of the failed batches
+- Full, S1: chains done (215,725,467 chains, none dropped by the score-1000 filter). TOGA2 started 2026-12-25 11:58
+  and failed 2026-12-26 03:51 (SLURM: OUT_OF_MEMORY, peak 211 GB of 220 GB, "82 oom_kill events"). 40 of 540
+  CESAR alignment batches did not finish: batch500-539, i.e. all jobs of the 5 GB (20) and 7 GB (20) classes;
+  TOGA2 lists them in `logs/failed_batches_<project>.tsv`.
+- Cause: TOGA2 runs one Nextflow per memory class, all at the same time, and our Nextflow settings gave each class
+  the whole job (220 GB): 73 x 3 + 20 x 5 + 20 x 7 = 459 GB planned. The kernel killed the largest jobs; Nextflow
+  retried them once.
+- Fix (owner chose option 1 of 3; the others: rerun everything, or continue without the failed batches, which
+  would lose the largest genes): memory per class in total (`toga2.alignment_class_mem_gb_full`: 5 GB class
+  85 GB, 7 GB class 119 GB, 17 jobs each at once; 16 GB left for the TOGA2 and Nextflow processes), and a new mode
+  `resume_toga2_alignment`: TOGA2's own `--resume_from alignment --selected_alignment_batches <newest failed list>`.
+  It keeps the 500 finished batches and all steps before them. The 3 GB class still gets 220 GB: open for S2.
+- TOGA2 2.0.12 bug found in the test: the resume opens the job list of every memory class, also of classes
+  without jobs (not written), and stops (FileNotFoundError; on the server the 10 and 15 GB lists are missing).
+  The mode first creates an empty file for each missing list (the normal run skips missing lists). Worth
+  reporting to the developers.
+- Checked in the VM (tools/tests/resume_2026-12-26): mock S1 stopped before aggregation (`--halt_at
+  aggregate_cesar_res`, 159 batches), two batches emptied and listed, then Snakemake in the new mode: TOGA2 skipped
+  everything before alignment, reran the listed batches only (one partial job list, 3 GB class) and finished. All
+  outputs identical to the normal mock run (query_genes.tsv: same lines, other order). Full dry run: resume
+  arguments only in the new mode; the full Nextflow settings: 5 GB class 85 GB, 7 GB 119 GB, all else 220 GB. The
+  mode is no code change for Snakemake (reason for the next normal run: only the mock chains).
+  Not checked: the server run itself (40 batches at 85 + 119 GB).
+
 ## 2026-12-24 — step 05: chain cleaning out of memory; mode only_s1
 - Full, C. siamensis: LASTZ, gap filling (1,000 tasks, 1.6 GB each: all 121 of the last wave ran at once) and
   scoring finished. Chain cleaning (CHAINC, chainc, one task on the whole chain file) was killed 10 times with
