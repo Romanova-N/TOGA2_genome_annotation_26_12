@@ -6,10 +6,15 @@ programs are run on the run's final files, the way TOGA2 2.0.12 calls them: the 
 and the GTF conversion. The UCSC BigBed files are not rebuilt (their TOGA2 inputs were in tmp/): they keep the
 unpatched UTRs.
 
+Only the pieces of split genes change (owner, 2026-12-27): the patched program also corrects the minus-strand
+check of unaligned UTR next to the coding part (patch item 2), which changes some ordinary projections too; those
+keep TOGA2's original lines. Within split genes the patched lines are used as they are (item 2 is needed there).
+
 Order; the run folder is changed only if every check passes:
 1. keep the unpatched BED with UTRs and GTF in data/interim/<dataset>/11_<setting>_unpatched/ (a rerun keeps them)
 2. reproduce: the original UTR step and GTF conversion, run here, must give TOGA2's files exactly
-3. patched UTR step and GTF; checks: same projections, coding parts identical, all other genes identical
+3. patched UTR step; new BED = the original lines of all other projections + the patched lines of split-gene pieces;
+   GTF from it; checks: same projections, coding parts identical, all other genes identical
 4. replace the two files in the run folder; move step 10's folder of this setting into the kept folder, so that the
    next workflow run rebuilds step 10 from the patched files
 
@@ -95,6 +100,22 @@ def lines_without_split_genes(path: Path, kind: str) -> list[str]:
     return [line for line in lines if gtf_gene(line) not in split_genes]
 
 
+def split_pieces_only(original: Path, patched: Path, out: Path) -> int:
+    """Write `out`: the patched program's BED, in its line order (the GTF tool takes a split gene's scaffold from its
+    first piece), with the original line for every projection except the pieces of split genes (names with '$').
+    Returns how many of those other projections the patched program had changed (not used)."""
+    original_lines = {line.split("\t")[3]: line for line in read_lines(original)}
+    lines, n_changed = [], 0
+    for line in patched.read_text().splitlines():
+        name = line.split("\t")[3]
+        if "$" not in name:
+            n_changed += line != original_lines[name]
+            line = original_lines[name]
+        lines.append(line)
+    out.write_text("".join(line + "\n" for line in lines))
+    return n_changed
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dataset", required=True, choices=["mock", "full"])
@@ -149,8 +170,14 @@ def main() -> None:
             "GTF conversion gives TOGA2's GTF": same_lines(work / "original.gtf.gz", kept / "query_annotation.gtf.gz"),
         }
 
-        # 3. patched UTR step and GTF, and the checks
-        log.info(utr_step(image, PATCHED, files, settings, work / "patched.with_utrs.bed"))
+        # 3. patched UTR step; only its lines of split-gene pieces are used; GTF; the checks
+        log.info(utr_step(image, PATCHED, files, settings, work / "patched_program.with_utrs.bed"))
+        n_other = split_pieces_only(
+            work / "original.with_utrs.bed", work / "patched_program.with_utrs.bed", work / "patched.with_utrs.bed"
+        )
+        log.info(
+            "projections outside split genes changed by the patched program (left as TOGA2 wrote them): %d", n_other
+        )
         log.info(
             toga2_gtf(
                 image, work / "patched.with_utrs.bed", run / "query_genes.tsv", project_name, work / "patched.gtf.gz"
@@ -186,6 +213,12 @@ def main() -> None:
             (
                 "- TOGA2's original UTR step and GTF conversion rerun here, then the patched UTR step "
                 f"(`{PATCHED.name}`, md5 {md5_of(PATCHED)}) and the GTF conversion; files in `{work}`."
+            ),
+            (
+                "- New BED with UTRs: TOGA2's original lines for every projection except the pieces of split genes, "
+                "whose lines come from the patched program (UTRs added only to split genes). The patched program "
+                f"also changed {n_other} other projections (its minus-strand fix of unaligned UTR next to the coding "
+                "part): not used, they keep TOGA2's lines."
             ),
             "\n## Checks\n",
             "| check | passed |",

@@ -11,6 +11,18 @@ Format:
 - Reason or evidence (link to notebook, report or paper)
 ```
 
+## 2026-12-27 — step 11: UTRs only for split genes
+- Step 11 rerun (250 GB) not applied: 4 checks passed (TOGA2's files reproduced, same projections, coding identical),
+  but lines outside split genes changed too. Diagnosis on the server: every one of them is the patch's item 2 (minus
+  strand, only one terminal exon present, UTR only gained, coding unchanged); the mock had none.
+- Owner: add UTRs ONLY to genes split across scaffolds. `scripts/11_patch_utrs.py` now takes the patched program's
+  lines only for the pieces of split genes ('$' in the name) and TOGA2's original line for every other projection, in
+  the patched program's line order (bed2gtf takes a split gene's scaffold for its `gene` line from its first piece;
+  TOGA2's own order is random); the report gives how many other projections the program changed (not used).
+- Checked in the VM: unit test of the combining (an other projection changed by the program keeps its original line);
+  mock copy as before (patched BED = notebook 11's and the full patched mock run's; rerun safe).
+- Open for the image (S2/S3): the patch's item 2 then acts on all projections; restrict it to split pieces or keep it.
+
 ## 2026-12-26 (late night, 2) — step 11: first server job out of memory
 - Step 11 job for S1 (4 CPUs / 64 GB) killed by SLURM after 2.7 min (OUT_OF_MEMORY, oom_kill) in the first UTR step
   (original program); nothing applied. The UTR program reads the 19 GB (compressed) chain file; mock: 54 MB peak for
